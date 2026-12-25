@@ -1,3 +1,4 @@
+import tempfile
 import os, json, time, random, hashlib, re, threading, math
 from datetime import datetime
 from pathlib import Path
@@ -12,13 +13,17 @@ Image.MAX_IMAGE_PIXELS = 60000000
 ROOT=Path(os.getenv('ROOT','.'))
 SRC,OUT,DATA=[ROOT/x for x in ('photos','output','data')]
 for d in (SRC,OUT,DATA): d.mkdir(exist_ok=True)
-DEFAULT=dict(style='Linnen',counts=[2,3,4,5,6],gap=36,amount=16,hours=24,album='',season=False,weather=False,fit=False,seasonal=True,source='nas')
+DEFAULT=dict(style='Linnen',counts=[6],gap=36,amount=16,hours=24,album='',season=False,fit=False,seasonal=True,source='nas')
 COLORS={'Linnen':'#f2eee5','Galerie':'#191b1c','Wit':'#ffffff','Salie':'#d7ded1','Klei':'#dfbeaa','Mist':'#d7e2ea'}
 
 def save(path,obj):
-    tmp=path.with_suffix('.tmp')
-    tmp.write_text(json.dumps(obj))
-    tmp.replace(path)
+    with tempfile.NamedTemporaryFile(dir=path.parent,delete=False) as f:
+        tmp=Path(f.name)
+        try:
+            f.write(json.dumps(obj).encode())
+            f.flush()
+            tmp.replace(path)
+        finally:tmp.unlink(missing_ok=True)
 
 def load(path,default):
     return json.loads(path.read_text()) if path.exists() else default
@@ -45,7 +50,7 @@ def season_order(photos,ages,month):
         return rank,ages.get(p['id'],0),dist+random.random()*3
     return sorted(photos,key=score)
 
-def scan(album,root=SRC):
+def scan(album,root=SRC,cache_fits=None):
     cache=load(DATA/'cache-v2.json',{})
     found={}; new={}; bad=0; albums=set()
     for p in root.rglob('*'):
@@ -71,7 +76,8 @@ def scan(album,root=SRC):
             new[key]=rec
             if not album or (len(rel.parts)>1 and rel.parts[0]==album):found[rec['id']]=dict(rec,path=p)
         except Exception:bad+=1
-    save(DATA/'cache-v2.json',new)
+    if cache_fits is None or cache_fits(len(json.dumps(new).encode())):
+        save(DATA/'cache-v2.json',new)
     return list(found.values()),sorted(albums),bad
 
 # Probeer kolommen en rijen. / Each column holds a stack of equally high photos. Also try horizontal bands.
@@ -92,9 +98,22 @@ def layouts(n):
                 yield pat+str(flip),boxes
 
 def choose(pool,hist,cfg,last):
-    sizes=[i for i in cfg['counts'] if i<=len(pool)] or [min(len(pool),min(cfg['counts']))]
-    n=random.choice([i for i in sizes if i!=last.get('n')] or sizes)
-    if '_queue' in cfg:
+    limit=max(cfg['counts'])
+    available=len(cfg.get('_queue',pool))
+    top=min(limit,available)
+    sizes=list(range(1 if limit<=2 or top==1 else 2,top+1))
+    # Prefer different sizes and avoid leaving a single photo at the end.
+    choices=[i for i in sizes if i!=last.get('n')] or sizes
+    balanced=[i for i in choices if available-i!=1] or choices
+    n=max(balanced) if not last else random.choice(balanced)
+    if cfg.get('guest'):
+        # Keep the selected order, including photos from the same day.
+        if limit>=3 and available-n==1:
+            n=max(i for i in sizes if available-i!=1)
+        group=cfg['_queue'][:n]
+        del cfg['_queue'][:n]
+        draw=[]
+    elif '_queue' in cfg:
         queue=cfg['_queue']
         if not queue:raise ValueError('empty queue')
         n=min(n,len(queue))
@@ -132,6 +151,7 @@ def choose(pool,hist,cfg,last):
             draw=extra[:min(sizes)-len(group)]
             group+=draw
             n=len(group)
+    if '_prepare' in cfg:cfg['_prepare'](group)
     group.sort(key=lambda p:p['ratio'])
     def aspect(b):return (b[2]-b[0])*16/9/(b[3]-b[1])
     choices=[]
@@ -165,15 +185,4 @@ def palette(cfg):
         idx=datetime.now().month%12//3
         name=['Mist','Salie','Linnen','Klei'][idx]
         note=['Winter','Lente','Zomer','Herfst'][idx]+' · '+name
-    if cfg['weather']:
-        try:
-            from urllib.request import urlopen
-            url='https://api.open-meteo.com/v1/forecast?latitude=51.83&longitude=4.13&current=weather_code'
-            with urlopen(url,timeout=6) as f:code=int(json.load(f)['current']['weather_code'])
-            if code>=95:name='Galerie'
-            elif code in (71,73,75,77,85,86):name='Wit'
-            elif code>=45:name='Mist'
-            elif code<2:name='Linnen'
-            note='Weer · '+name
-        except Exception:note+=' · weer onbereikbaar'
     return COLORS[name],note

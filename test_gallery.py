@@ -6,6 +6,14 @@ os.environ['ROOT']=sandbox.name
 import server as s
 import gallery as g
 from PIL import Image
+with patch.dict(os.environ,FRAME_DEFAULT_SOURCE='icloud'):
+    s.cfg=s.read_settings()
+    assert s.cfg['source']=='icloud'
+    with patch.object(s.icloud,'listing') as listing:
+        s.refresh()
+        listing.assert_not_called()
+        assert 'Nog geen album' in s.status['cloud']
+s.cfg=g.DEFAULT.copy()
 random.seed(123)
 for i in range(600):
     Image.new('RGB',[(120,180),(200,140),(200,100),(125,125)][i%4],(i%255,i//255,93)).save(g.SRC/f'{i}.png')
@@ -36,9 +44,7 @@ assert len(list(g.OUT.glob('*.jpg')))==2
 s.cfg.update(album='absent')
 s.refresh()
 assert len(list(g.OUT.glob('*.jpg')))==2
-with patch('urllib.request.urlopen',side_effect=TimeoutError()):
-    assert 'onbereikbaar' in g.palette(dict(g.DEFAULT,weather=True))[1]
-print('Beeld, rotatie en opslag OK / 4K, output rotation, caching, failed weather and empty directory OK')
+print('Beeld, rotatie en opslag OK / 4K, output rotation, caching and empty directory OK')
 import io,json
 s.auth=b'Basic abc'
 class Socket:
@@ -59,7 +65,95 @@ assert b'Frame TV Moments' in request('/')
 assert b'200 OK' in request('/state')
 assert b'image/jpeg' in request('/frame-001.jpg')
 assert b'404 Not Found' in request('/../server.py')
-assert b'400 Bad Request' in request('/make',post='{}')
+s.cfg.update(album='')
+s.refresh()
+ids=list(s.catalog)[:2]
+assert b'401 Unauthorized' in request('/photos',False)
+assert b'image/jpeg' in request('/thumb/'+ids[0])
+assert b'400 Bad Request' in request('/control',post=json.dumps(dict(action='guest',ids=['bad'])))
+assert b'200 OK' in request('/control',post=json.dumps(dict(action='guest',ids=ids)))
+s.run_job(s.pending.copy());s.pending.clear();s.trigger.clear()
+assert s.state['guest']==ids and [x['n'] for x in s.state['slides']]==[1,1]
+stamp=s.state['stamp'];s.refresh();assert stamp==s.state['stamp']
+assert b'400 Bad Request' in request('/control',post='{"action":"show"}')
+assert b'400 Bad Request' in request('/control',post=json.dumps(dict(action='guest',ids=ids,guestMax=7)))
+selected=list(s.catalog)[:11]
+assert b'200 OK' in request('/control',post=json.dumps(dict(action='guest',ids=selected,guestMax=5)))
+with patch.object(s,'paint',wraps=g.paint) as rendered:
+    s.run_job(s.pending.copy());s.pending.clear();s.trigger.clear()
+    actual=[photo['id'] for call in rendered.call_args_list for photo,box in call.args[0]]
+    assert sorted(actual)==sorted(selected)
+assert all(2<=slide['n']<=5 for slide in s.state['slides'])
+stamp=s.state['stamp'];s.refresh();assert stamp==s.state['stamp'] and s.state['guestMax']==5
+s.run_job(dict(action='resume',ids=[]))
+assert not s.state['guest'] and s.status['result']=='local'
+import frame_tv as ft
+from unittest.mock import Mock
+tv=s.tv
+opts=dict(host='192.168.1.55',name='Keuken',automatic=True,shuffle=False,mac='021234567890')
+assert b'400 Bad Request' in request('/control',post=json.dumps(dict(action='pair',options=dict(opts,host='127.0.0.1'))))
+art=Mock(token='private-token',pin='test-pin')
+art.get_artmode.return_value='on'
+art.get_current.return_value={'content_id':'MY_PERSONAL'}
+def select_image(cid,show):
+    art.get_current.return_value=dict(content_id=cid)
+art.select_image.side_effect=select_image
+live={'MY_PERSONAL'}
+art.available.side_effect=lambda:[dict(content_id=i) for i in live]
+def upload(raw,**kw):
+    cid='MY_'+str(len(live))
+    live.add(cid)
+    return cid
+art.upload.side_effect=upload
+art.get_thumbnail.side_effect=lambda cid:cid.encode()
+art.delete.side_effect=lambda cid:live.remove(cid) is None
+with patch.object(ft,'device',return_value=('testtv','on')) as info,patch.object(ft,'channel',return_value=art) as channel,patch.object(ft,'wake') as wake,patch.object(ft.time,'sleep'):
+    s.run_job(dict(action='pair',options=opts))
+    assert tv.config and b'private-token' not in request('/state')
+    assert ft.Television().config['host']==opts['host']
+    for power in ('off','standby','unknown'):
+        info.return_value=('testtv',power)
+        for action in ('sync','poll','duration'):
+            s.operate_tv(action,dict(duration='3min'))
+    wake.assert_not_called()
+    art.set_artmode.assert_not_called()
+    art.upload.assert_not_called()
+    info.return_value=('testtv','on')
+    art.get_artmode.return_value='off'
+    s.operate_tv('sync',{})
+    art.upload.assert_not_called()
+    art.get_artmode.return_value='on'
+    s.operate_tv('sync',{})
+    assert tv.notice=='sent' and art.upload.call_count==len(s.state['slides'])
+    s.operate_tv('sync',{})
+    assert art.upload.call_count==len(s.state['slides'])
+    art.rotation.return_value=dict(value='3')
+    s.run_job(dict(action='duration',duration='3min'))
+    assert tv.config['duration']=='3min'
+    wake.assert_not_called()
+    info.side_effect=[('testtv','standby')]+[('testtv','on')]*20
+    art.get_artmode.side_effect=['off']+['on']*20
+    s.run_job(dict(action='show'))
+    wake.assert_called_once()
+    art.set_artmode.assert_called_once_with(True)
+    assert art.select_image.called and tv.notice=='sent'
+    info.side_effect=None
+    art.get_artmode.side_effect=None
+    assert len(s.state['slides'])>=2
+    art.get_thumbnail.side_effect=lambda cid:b'changed'
+    tv.run('sync',s.state['slides'][:1],{})
+    assert tv.notice=='protected'
+    art.delete.assert_not_called()
+    art.get_thumbnail.side_effect=lambda cid:cid.encode()
+    tv.run('sync',s.state['slides'][:1],{})
+    assert art.delete.called and 'MY_PERSONAL' in live
+    info.return_value=('different','on')
+    s.run_job(dict(action='show'))
+    assert tv.notice=='failed' and wake.call_count==1
+    s.run_job(dict(action='disconnect'))
+    assert not tv.config
+print('Lokale tv-koppeling, stand-by, upload en selectief opruimen OK')
+assert b'400 Bad Request' in request('/make' ,post='{}')
 assert b'200 OK' in request('/make',post=json.dumps(g.DEFAULT))
 print('Aanmelding en invoer OK / HTTP authentication, preview, settings and input checks OK')
 import icloud
@@ -71,7 +165,14 @@ picks=[photo(1,'2020-12-21'),photo(2,'2017-01-03'),photo(3,'2018-02-11'),photo(4
 ordered=g.season_order(picks,{'1':10},12)
 assert {p['id'] for p in ordered[:3]}=={'1','2','3'} and ordered[2]['id']=='1'
 assert g.season_order(picks,{},7)[0]['id']=='4'
-plan,_=g.choose(picks,{},dict(g.DEFAULT,counts=[4],_queue=ordered,_quarter=0),{})
+for maximum in range(1,7):
+    previous={};sizes=[]
+    for _ in range(20):
+        plan,previous=g.choose(pool,{},dict(g.DEFAULT,counts=[maximum]),previous)
+        sizes.append(len(plan))
+    assert max(sizes)==maximum and min(sizes)>=(1 if maximum<=2 else 2)
+    if maximum>1:assert all(a!=b for a,b in zip(sizes,sizes[1:]))
+plan,_=g.choose(picks,{},dict(g.DEFAULT,counts=[4],_queue=ordered[:4],_quarter=0),{})
 assert len(plan)==4 and sum(p['id'] in ('1','2','3') for p,b in plan)==3
 assert {g.quarter(i) for i in [12,1,2]}=={0}
 for url in ['https://localhost/','https://photos.icloud.com.fake/shared/album/abcdefg','https://icloud.com@127.0.0.1/photos/#abcdefg']:
@@ -83,19 +184,105 @@ record={'recordName':'a','recordType':'CPLMaster','fields':{'resJPEGMedRes':{'va
 res={'results':[{'anonymousPublicAccess':{'token':'test','databasePartition':'https://p1.icloud.com'},'zoneID':{}}]}
 pages=[res,{'zones':[{'records':[record],'moreComing':True,'syncToken':'more'}]},{'zones':[{'records':[]}]}]
 buf=BytesIO();Image.new('RGB',(90,130)).save(buf,'JPEG')
-with patch.object(icloud,'fetch',side_effect=pages+[buf.getvalue()]) as call:
-    folder,failed=icloud.sync(t,g.DATA/'icloud',lambda x:None)
-    assert not failed and g.scan('',folder)[0][0]['date']=='2021-12-24'
-with patch.object(icloud,'fetch',side_effect=pages):
-    assert icloud.sync(t,g.DATA/'icloud',lambda x:None)==(folder,0)
+with patch.object(icloud,'fetch',side_effect=pages) as call:
+    normal=icloud.listing(t,'cloud')
+    assert normal[0]['date']=='2021-12-24' and call.call_count==3
 with patch.object(icloud,'fetch',side_effect=[{'photos':[{'photoGuid':'p','derivatives':{'x':{'checksum':'z','width':5,'height':5}}}]},{'items':{'z':{'url_location':{'url':'https://cdn.icloud.com/test'}}}}]):
     assert icloud.legacy(old)['p'][2].endswith('/test')
 s.trigger.clear()
 assert b'200 OK' in request('/make',post=json.dumps(dict(g.DEFAULT,source='icloud',link='https://photos.icloud.com/shared/album/'+t)))
 assert t.encode() not in request('/state')
-with patch.object(icloud,'fetch',side_effect=pages):
+assert s.read_settings()['source']=='icloud' and (g.DATA/'album.key').read_text()==t
+with patch.object(icloud,'fetch',side_effect=pages+[buf.getvalue()]):
     s.refresh()
     assert s.state['used']==1
 with patch.object(icloud,'fetch',side_effect=TimeoutError()):
     stamp=s.state['stamp'];s.refresh();assert stamp==s.state['stamp']
 print('Seizoen en iCloud OK / season, fallback, cloud pagination, cache, legacy, credential redaction and errors OK')
+
+# A guest album must never replace the normal album credentials.
+s.trigger.clear();s.pending.clear()
+def guest_request(link):
+    return request('/control',post=json.dumps(dict(action='guest',link=link,guestMax=5)))
+assert b'400 Bad Request' in guest_request('https://example.com/album')
+assert b'200 OK' in guest_request('https://www.icloud.com/sharedalbum/#'+old)
+import storage as disk
+def fixture(j,kind='guest'):
+    return dict(id=g.hashlib.sha256(str(j).encode()).hexdigest(),album='fixture',kind=kind,
+                date='',name=str(j)+'.jpg',url='https://cdn.icloud.com/test')
+def demo(photo):
+    stream=BytesIO()
+    Image.new('RGB',(90,130),tuple(bytes.fromhex(photo['id'][:6]))).save(stream,'JPEG')
+    return stream.getvalue()
+guest_photos=[fixture(i) for i in range(8)]
+with patch.object(icloud,'listing',return_value=guest_photos) as fetch,patch.object(icloud,'download',side_effect=demo) as download:
+    s.run_job(s.pending.copy());s.pending.clear();s.trigger.clear()
+    assert fetch.call_args.args[:2]==(old,'guest')
+    assert s.state['guestCloud'] and s.state['guestAll'] and s.state['used']==8
+    assert len(s.state['slides'])<8 and s.guest_key.read_text()==old
+    assert old.encode() not in request('/state') and (g.DATA/'album.key').read_text()==t
+    guest_photos.append(fixture(8))
+    s.run_job(dict(action='sync'))
+    assert download.call_count==9
+    assert s.state['used']==9 and fetch.call_args.args[0]==old
+with patch.object(icloud,'listing',side_effect=TimeoutError()):
+    stamp=s.state['stamp'];s.refresh(True,[],3,'unavailable')
+    assert s.state['stamp']==stamp and s.guest_key.read_text()==old
+with patch.object(icloud,'listing',return_value=normal) as fetch:
+    s.run_job(dict(action='resume',ids=[]))
+    assert fetch.call_args.args[0]==t and not s.state['guest'] and not s.guest_key.exists()
+print('iCloud visitestand, nieuwe foto’s en herstel OK')
+assert not disk.size(disk.ROOTS['guest'])
+assert b'401 Unauthorized' in request('/storage',False)
+assert b'200 OK' in request('/storage')
+assert b'400 Bad Request' in request('/control',post=json.dumps(dict(action='storage',options=dict(disk.DEFAULTS,cloud=-1))))
+baseline={p.name:p.read_bytes() for p in g.OUT.glob('*.jpg')}
+original=g.SRC/'1.png'
+original_bytes=original.read_bytes()
+unknown=disk.ROOTS['guest']/'family.jpg'
+unknown.write_bytes(original_bytes)
+link=unknown.with_name('a'*64+'.cache')
+link.symlink_to(original)
+disk.configure(dict(disk.DEFAULTS,guest=1))
+def large(photo):return b'x'*430000
+first=disk.materialize(fixture(30),set(),large)
+second=disk.materialize(fixture(31),set(),large)
+disk.materialize(fixture(30),set(),large)
+third=disk.materialize(fixture(32),set(),large)
+assert first.exists() and not second.exists() and third.exists()
+third.write_bytes(original_bytes)
+disk.maintain(manual=True,clear=True)
+assert not first.exists() and link.is_symlink() and third.read_bytes()==unknown.read_bytes()==original_bytes
+assert original.read_bytes()==original_bytes and disk.report()['protected']>=len(original_bytes)*2
+assert baseline=={p.name:p.read_bytes() for p in g.OUT.glob('*.jpg')}
+disk.configure(dict(disk.DEFAULTS,auto=False,guest=1))
+expired=disk.materialize(fixture(40),set(),large)
+with patch.object(disk.time,'time',return_value=g.time.time()+86400*8):
+    assert disk.maintain()==0 and expired.exists()
+    assert disk.maintain(manual=True)==430000 and not expired.exists()
+disk.configure(disk.DEFAULTS)
+with patch.object(disk,'free',return_value=1):
+    try:s.refresh(True);raise AssertionError()
+    except disk.Full:pass
+assert baseline=={p.name:p.read_bytes() for p in g.OUT.glob('*.jpg')}
+with patch.object(icloud,'listing',return_value=[fixture(i,'cloud') for i in range(500)]),patch.object(icloud,'download',side_effect=demo) as get:
+    s.cfg.update(amount=1,counts=[5])
+    s.refresh(True)
+    assert 2<=get.call_count==s.state['used']<=5
+print('Opslaglimieten, selectieve downloads, bronbescherming en opruimen OK')
+# An oversized replacement never touches current output, even after staging starts.
+baseline={p.name:p.read_bytes() for p in g.OUT.glob('*.jpg')}
+disk.configure(dict(disk.DEFAULTS,total=1))
+with patch.object(icloud,'listing',return_value=normal),patch.object(icloud,'download',side_effect=demo),patch.object(s,'render_bytes',side_effect=[b'x'*200000,b'y'*1100000]):
+    try:s.refresh(True);raise AssertionError()
+    except disk.Full:pass
+assert baseline=={p.name:p.read_bytes() for p in g.OUT.glob('*.jpg')}
+assert not list(g.OUT.glob('.render-*')) and not list(g.DATA.glob('.render-*'))
+disk.configure(disk.DEFAULTS)
+temp=disk.Batch()
+temp.add(g.OUT/'frame-001.jpg',b'staged')
+foreign=g.OUT/'.render-unknown'
+foreign.write_bytes(original_bytes)
+assert disk.maintain(manual=True)>=6 and foreign.read_bytes()==original_bytes
+assert not temp.items[0][0].exists()
+print('Totaalbudget en herstel na afgebroken reeks OK')

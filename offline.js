@@ -35,7 +35,14 @@ function generate(c){
   note:c.season?['Mist','Salie','Linnen','Klei'][season]:c.style,
   stamp:lastStamp=Math.max(Date.now()/1000,lastStamp+.001)}
  while(queue.length&&plans.length<c.amount){
-  const n=Math.min(queue.length,c.counts[Math.floor(Math.random()*c.counts.length)])
+  const limit=Math.max(...c.counts),top=Math.min(limit,queue.length)
+  const sizes=[]
+  for(let size=limit<=2||top===1?1:2;size<=top;size++)sizes.push(size)
+  let choices=sizes.filter(size=>size!==plans.at(-1)?.length)
+  if(!choices.length)choices=sizes
+  const balanced=choices.filter(size=>queue.length-size!==1)
+  if(balanced.length)choices=balanced
+  const n=plans.length?choices[Math.floor(Math.random()*choices.length)]:Math.max(...choices)
   const group=queue.splice(0,n).sort((a,b)=>a.ratio-b.ratio)
   const aspect=([l,t,r,b])=>(r-l)*16/9/(b-t)
   let best=Infinity,boxes

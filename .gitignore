@@ -2,7 +2,6 @@
 photos/*
 data/*
 output/*
-Mac/*.app/
 __pycache__/
 .DS_Store
 .env.*

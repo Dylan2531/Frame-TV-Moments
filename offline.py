@@ -33,7 +33,6 @@ page = re.sub('<label for="source">.*?</select>', '''<select id="source" hidden>
 <input id="files" type="file" multiple accept="image/jpeg,image/png,image/webp">
 <small>Maximaal 24 foto’s. Herstellen wist je testselectie.</small>''',page)
 page = page.replace('Album op de NAS','Testalbum').replace('NAS album','Test album')
-page = re.sub('<label><input type="checkbox" id="weather".*?\n<small>.*?</small>', '<input type="checkbox" hidden id="weather">',page)
 page = re.sub('<label class="row">Nieuwe reeks.*?</label>', '<input type="hidden" id="hours" value="24">', page)
 page = page.replace('const english={','''const english={
  "Diashow":"Slideshow","Herstellen":"Reset","Eigen foto’s testen":"Try your own photos",

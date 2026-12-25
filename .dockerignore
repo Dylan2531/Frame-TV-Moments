@@ -5,3 +5,9 @@
 !index.html
 !icloud.py
 !test_gallery.py
+!storage.py
+!frame_tv.py
+!local_net.py
+!art_protocol.py
+!run_local.py
+!test_network.py
