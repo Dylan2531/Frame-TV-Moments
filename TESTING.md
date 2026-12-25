@@ -1,0 +1,33 @@
+# Testplan / Test plan
+
+## Nederlands
+
+Voer `bash Mac/Test.command` uit vanuit de hoofdmap. Controleer dat je op poort 8788 werkt. Gebruik een lege testomgeving voor de eerste controle. De installatie gebruikt alleen .test, een eigen wachtwoord en het Compose-project frame-moments-test. Klik op opslaan om de reeks te vervangen.
+
+| Stap | Verwacht resultaat |
+| --- | --- |
+| Eerste start | 24 unieke beelden in Studio en Horizon, met een voorvertoning |
+| Kies Studio, zet seizoensvoorkeur uit en sla op | Na herladen is Studio gekozen en blijft de voorkeur uit |
+| Wissel NL en EN | Teksten veranderen en opgeslagen instellingen blijven staan |
+| Klik op de pijltjes en miniaturen | De grote foto en teller veranderen samen |
+| Vink alle aantallen uit | Opslaan geeft een melding en de reeks blijft staan |
+| Open de iCloud-keuze zonder link | Een nieuwe koppeling vereist een link |
+| Stop en herstart | Dezelfde instellingen, beelden en hetzelfde testwachtwoord |
+
+De GitHub-test controleert de Docker-build op Linux, aanmelding, de voorbeeldreeks en Chromium op breedtes van 320, 390, 1280 en 1366 pixels. De schermafbeeldingen staan vijf dagen bij de workflow. Controleer een echte Mac, NAS, iCloud-link en tv afzonderlijk. Gebruik geen privéfoto's in CI.
+
+## English
+
+Run `bash Mac/Test.command` from the repository root. Check that you are using port 8788. Start with a fresh test directory. The test uses .test, a separate password and the frame-moments-test Compose project. Saving replaces the test slides.
+
+| Step | Expected result |
+| --- | --- |
+| First launch | 24 unique images in Studio and Horizon with a preview |
+| Select Studio, disable seasonal selection and save | Reload keeps Studio and the disabled preference |
+| Switch NL and EN | Labels change and saved settings persist |
+| Use arrows and thumbnails | Preview and counter change together |
+| Clear all photo counts | A validation message appears and slides remain |
+| Select iCloud without a link | A new connection requires a link |
+| Stop and restart | Settings, images and test password persist |
+
+GitHub tests the Linux Docker build, authentication, sample slides and Chromium at widths of 320, 390, 1280 and 1366 pixels. Screenshots are retained for five days in the workflow. Verify actual Mac, NAS, iCloud and TV behaviour separately. Never use private photos in CI.
