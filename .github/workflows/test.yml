@@ -35,6 +35,13 @@ jobs:
           npm install --no-save playwright@1.56.1
           npx playwright install chromium
           node ui-test.cjs
+      - name: Visuele controle met testdata / Visual check with fixtures
+        run: |
+          for width in 390 1366; do
+            printf 'DEMO%s=' "$width"
+            docker compose exec -T gallery python -c "from PIL import Image; import sys; im=Image.open(sys.stdin.buffer).convert('RGB'); im.thumbnail((910,1500)); im.save(sys.stdout.buffer,'JPEG',quality=76)" < "screen-$width.png" | base64 -w0
+            echo
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

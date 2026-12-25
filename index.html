@@ -91,19 +91,34 @@ const english={
  "Instellingen": "Settings",
  "Voorbeeld": "Preview"
 }
-const lang=localStorage.getItem('frame.language') || (navigator.language.startsWith('nl')?'nl':'en')
-const en=lang==='en'
+let lang=navigator.language.startsWith('nl')?'nl':'en'
+try{lang=localStorage.getItem('frame.language')||lang}catch{}
+let en=lang==='en'
 const t=s=>en?(english[s]||s):s
 document.documentElement.lang=lang
 el('lang').value=lang
-el('lang').onchange=()=>{localStorage.setItem('frame.language',el('lang').value);location.reload()}
-if(en){
- const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT)
- while(walker.nextNode()){
-  const node=walker.currentNode, key=node.data.trim()
-  if(Object.hasOwn(english,key))node.data=node.data.replace(key,english[key])
- }
- for(const button of document.querySelectorAll('nav button'))button.ariaLabel=t(button.getAttribute('aria-label'))
+const texts=[]
+const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT)
+while(walker.nextNode()){
+ const node=walker.currentNode, key=node.data.trim()
+ if(Object.hasOwn(english,key))texts.push([node,node.data,key])
+}
+function translate(){
+ document.documentElement.lang=en?'en':'nl'
+ for(const [node,original,key] of texts)node.data=original.replace(key,t(key))
+ document.querySelectorAll('nav button').forEach((b,j)=>b.setAttribute('aria-label',t(j?'Volgende':'Vorige')))
+}
+translate()
+el('lang').onchange=()=>{
+ en=el('lang').value==='en'
+ translate()
+ try{localStorage.setItem('frame.language',el('lang').value)}catch{}
+ el('error').textContent=''
+ if(data){sourceUI();show(i);showDate()}
+ update()
+}
+function showDate(){
+ el('when').textContent=stamp>0?new Date(stamp*1000).toLocaleString(en?'en-GB':'nl-NL',{dateStyle:'short',timeStyle:'short'}):''
 }
 function message(s){
  if(!en)return s
@@ -127,7 +142,10 @@ function show(j){
  if(!a.length){el('hero').innerHTML=en?'<p><strong>Add photos to get started</strong><br>Put images in the photos folder or enter a public iCloud album link, then select Save and generate slides.</p>':'<p><strong>Voeg foto’s toe op de NAS</strong><br>Gebruik een openbare iCloud-link of de map photos en klik op ‘Opslaan en reeks maken’.</p>';return}
  i=(j+a.length)%a.length
  const buttons=Array.from(el('strip').children)
- buttons.forEach((b,k)=>b.className=i===k?'selected':'')
+ buttons.forEach((b,k)=>{
+  b.className=i===k?'selected':''
+  b.setAttribute('aria-current',String(i===k))
+ })
  el('hero').replaceChildren(buttons[i].firstChild.cloneNode())
  el('caption').textContent=(i+1)+' / '+a.length+'   ·   '+a[i].n+(en?(a[i].n===1?' photo':' photos'):(a[i].n===1?' foto':' foto’s'))+'   ·   '+data.note.split(' · ').map(t).join(' · ')
  const b=buttons[i];el('strip').scrollLeft=b.offsetLeft-el('strip').offsetLeft-120
@@ -139,8 +157,12 @@ async function update(){
  const result=await r.json();if(id!==revision)return;data=result
  const c=data.config
  let album=el('album'),selected=ready?album.value:c.album
+ const albumKey=JSON.stringify([en,data.albums])
+ if(album.dataset.key!==albumKey && document.activeElement!==album){
+ album.dataset.key=albumKey
  album.replaceChildren(new Option(t('Alle mappen'),''),...Array.from(new Set([...data.albums,selected].filter(Boolean)),v=>new Option(v,v)))
  album.value=selected
+ }
  if(!ready){
  for(let key of ['gap','style','hours','amount'])el(key).value=c[key]
  for(let key of ['fit','season','weather','seasonal'])el(key).checked=c[key]
@@ -157,7 +179,7 @@ async function update(){
  if(stamp!==data.stamp){
  stamp=data.stamp;el('strip').replaceChildren()
  data.slides.forEach((s,j)=>{let b=document.createElement('button'),img=new Image();img.src='/'+s.file+'?v='+stamp;img.alt='Collage '+(j+1);b.append(img);b.onclick=()=>show(j);el('strip').append(b)})
- el('when').textContent=stamp?new Date(stamp*1000).toLocaleString(en?'en-GB':'nl-NL',{dateStyle:'short',timeStyle:'short'}):''
+ showDate()
  show(0)
  }
  }catch{if(id!==revision)return;el('make').disabled=true;el('status').textContent=t('Geen verbinding met Frame TV Moments.')}
