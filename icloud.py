@@ -1,4 +1,4 @@
-"""Public album reader. No Apple ID, cookies, or local filenames from the network."""
+"""Openbaar album zonder Apple ID. / Public album reader. No Apple ID, cookies, or local filenames from the network."""
 import hashlib, json, os, re, string, uuid
 from datetime import datetime, timezone
 from urllib.parse import urlsplit, urlencode
@@ -18,7 +18,7 @@ def fetch(url,body=None):
     u=urlsplit(url)
     if u.scheme!='https' or not re.fullmatch(r'(?:[a-zA-Z0-9-]+\.)+(?:icloud\.com|icloud-content\.com|apple\.com)(?::443)?',u.netloc):
         raise ValueError('host')
-    headers={'User-Agent':'Mozilla/5.0 Frame-TV-Moments/1.1'}
+    headers={'User-Agent':'Mozilla/5.0 Frame-TV-Moments/1.2'}
     if body is not None:
         headers.update({'Content-Type':'application/json'})
         if '/database/' in url:

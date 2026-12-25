@@ -1,5 +1,7 @@
+# Alleen app en tests / Application and tests only
 *
 !gallery.py
 !server.py
 !index.html
 !icloud.py
+!test_gallery.py

@@ -1,3 +1,4 @@
+"""Lokaal beheer en planning / Local administration and scheduling."""
 from gallery import *
 import icloud
 import base64,hmac,io
@@ -85,13 +86,16 @@ def worker():
         finally:status['busy']=False
         trigger.wait(900)
 
+def require(condition):
+    if not condition:raise ValueError()
+
 def validate(d):
-    assert d['source'] in ('nas','icloud')
-    assert set(d)==set(DEFAULT)
-    assert d['style'] in COLORS and d['album'] in ['']+status['albums']
-    assert isinstance(d['counts'],list) and 1<=len(d['counts'])<=6 and all(type(i)==int and 1<=i<=6 for i in d['counts'])
-    for k in ('fit','season','weather','seasonal'):assert type(d[k])==bool
-    for k,m,M in [('gap',0,120),('amount',1,60),('hours',1,168)]:assert type(d[k])==int and m<=d[k]<=M
+    require(d['source'] in ('nas','icloud'))
+    require(set(d)==set(DEFAULT))
+    require(d['style'] in COLORS and d['album'] in ['']+status['albums'])
+    require(isinstance(d['counts'],list) and 1<=len(d['counts'])<=6 and all(type(i)==int and 1<=i<=6 for i in d['counts']))
+    for k in ('fit','season','weather','seasonal'):require(type(d[k])==bool)
+    for k,m,M in [('gap',0,120),('amount',1,60),('hours',1,168)]:require(type(d[k])==int and m<=d[k]<=M)
 
 class App(BaseHTTPRequestHandler):
     def log_message(self,*a):pass
@@ -105,10 +109,12 @@ class App(BaseHTTPRequestHandler):
     def auth(self):
         return hmac.compare_digest(self.headers.get('Authorization','').encode(),auth)
     def do_GET(self):
+        if self.path=='/health' and self.client_address[0]=='127.0.0.1' and worker_thread.is_alive():
+            return self.respond(b'ok')
         if not self.auth():return self.respond(code=401)
         path=urlsplit(self.path).path
         if path=='/':return self.respond(Path('index.html').read_bytes(),'text/html; charset=utf-8')
-        if path=='/state':return self.respond(json.dumps(dict(**status,linked=(DATA/'album.key').exists(),config=cfg,**{k:v for k,v in state.items() if k not in ('history','last','signature','ages')})).encode(),'application/json')
+        if path=='/state':return self.respond(json.dumps(dict(**{**status,'busy':status['busy'] or trigger.is_set()},linked=(DATA/'album.key').exists(),config=cfg,**{k:v for k,v in state.items() if k not in ('history','last','signature','ages')})).encode(),'application/json')
         if path[1:] in [s['file'] for s in state['slides']]:
             try:return self.respond((DATA/path[1:]).read_bytes(),'image/jpeg')
             except OSError:pass
@@ -125,9 +131,10 @@ class App(BaseHTTPRequestHandler):
                 d=json.loads(self.rfile.read(size))
                 link=d.pop('link','').strip()
                 forget=d.pop('forget',False)
+                require(type(forget)==bool)
                 validate(d)
                 secret=DATA/'album.key'
-                if link:
+                if link and d['source']=='icloud':
                     value=icloud.token(link)
                     tmp=DATA/'.key.tmp'
                     tmp.write_text(value);tmp.chmod(0o600);tmp.replace(secret)
@@ -138,7 +145,13 @@ class App(BaseHTTPRequestHandler):
         self.respond(b'ok')
 if __name__=='__main__':
     password=os.getenv('FRAME_PASSWORD','')
-    if len(password)<14 or not password.isascii():raise SystemExit('Kies minstens 14 ASCII-tekens voor FRAME_PASSWORD.')
+    if len(password)<14 or not password.isascii():raise SystemExit('Kies minstens 14 ASCII-tekens voor FRAME_PASSWORD / Use at least 14 ASCII characters for FRAME_PASSWORD.')
     auth=b'Basic '+base64.b64encode(('frame:'+password).encode())
-    threading.Thread(target=worker,daemon=True).start()
+    import tempfile
+    for folder in (DATA,OUT):
+        with tempfile.TemporaryFile(dir=folder):pass
+    if not os.access(SRC,os.R_OK|os.X_OK):
+        raise SystemExit('Geen leestoegang tot photos / Cannot read photos')
+    worker_thread=threading.Thread(target=worker,daemon=True)
+    worker_thread.start()
     ThreadingHTTPServer((os.getenv('HOST','127.0.0.1'),8080),App).serve_forever()

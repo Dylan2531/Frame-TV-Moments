@@ -4,9 +4,9 @@ services:
     restart: unless-stopped
     user: "${PUID:-1000}:${PGID:-1000}"
     environment:
-      FRAME_PASSWORD: "${FRAME_PASSWORD:?Stel FRAME_PASSWORD in via .env}"
+      FRAME_PASSWORD: "${FRAME_PASSWORD:?Stel FRAME_PASSWORD in via .env / Set FRAME_PASSWORD in .env}"
     ports:
-      - "${NAS_IP:?Vul NAS_IP in}:8787:8080"
+      - "${NAS_IP:?Vul NAS_IP in / Set NAS_IP}:8787:8080"
     volumes:
       - ./photos:/app/photos:ro
       - ./output:/app/output
