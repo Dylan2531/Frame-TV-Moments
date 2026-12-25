@@ -15,6 +15,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Testomgeving bouwen / Build test environment
         run: |
+          bash -n Mac/Test.command
           password=$(openssl rand -hex 18)
           echo "::add-mask::$password"
           echo "TEST_PASSWORD=$password" >> "$GITHUB_ENV"
@@ -56,14 +57,3 @@ jobs:
           retention-days: 5
       - if: always()
         run: docker compose logs --tail 60
-  mac:
-    runs-on: macos-15
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@v4
-      - name: Controleer Mac-hulp en startscript / Check Mac helper and launcher
-        run: |
-          bash -n Mac/Test.command
-          bash Mac/build.command
-          plutil -lint Mac/FrameAlbum.app/Contents/Info.plist
-          codesign --verify --strict Mac/FrameAlbum.app

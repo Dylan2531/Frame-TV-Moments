@@ -35,7 +35,7 @@ compose build
 compose run --rm --no-deps -T -v "$PWD/.test/photos:/demo" gallery python - < demo.py
 compose up -d --wait --wait-timeout 120
 compose exec -T gallery python - < check.py
-echo "Testomgeving / Test environment  http://127.0.0.1:8788"
+echo "Testomgeving / Test environment  http://127.0.0.1:8789"
 echo "Gebruiker / User  frame"
 echo "Testwachtwoord / Test password  $TEST_PASSWORD"
-open http://127.0.0.1:8788
+open http://127.0.0.1:8789

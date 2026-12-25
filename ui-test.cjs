@@ -9,7 +9,7 @@ const assert=require('node:assert/strict')
     httpCredentials:{username:'frame',password:process.env.TEST_PASSWORD}})
    const errors=[]
    page.on('pageerror',error=>errors.push(error.message))
-   await page.goto('http://127.0.0.1:8788/')
+   await page.goto('http://127.0.0.1:8789/')
    await page.waitForSelector('#make:enabled')
    assert.equal(await page.locator('h1').innerText(),locale==='nl-NL'?'Je fotoreeks':'Your slideshow')
    await page.waitForSelector('#hero img')

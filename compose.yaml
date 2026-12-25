@@ -4,6 +4,7 @@ services:
     restart: unless-stopped
     user: "${PUID:-1000}:${PGID:-1000}"
     environment:
+      FRAME_DEFAULT_SOURCE: icloud
       FRAME_PASSWORD: "${FRAME_PASSWORD:?Stel FRAME_PASSWORD in via .env / Set FRAME_PASSWORD in .env}"
     ports:
       - "${NAS_IP:?Vul NAS_IP in / Set NAS_IP}:8787:8080"

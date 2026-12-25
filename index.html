@@ -19,41 +19,159 @@ nav button{min-height:44px;width:44px}button:disabled{cursor:default;opacity:.5}
 }
 @media(min-width:851px){#preview{display:none}}
 #saveResult{display:block;color:#23523f;line-height:1.55}
+
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.actions select{flex:1;min-width:120px}
+.actions button,dialog button{padding:11px 14px}
+#sync,#startGuest{background:#234e42;color:white}
+dialog{width:min(760px,94vw);border:0;border-radius:16px;padding:20px;color:inherit}
+dialog::backdrop{background:#12221f99}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px;overflow:auto;max-height:52vh;margin:16px 0;padding:4px}
+#grid label{margin:0;cursor:pointer;position:relative;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#grid img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;display:block}
+#grid input{position:absolute;top:6px;left:6px;accent-color:#234e42}
+#grid :checked+img{border:4px solid #234e42}
+#guestMode,#feedback{font-weight:600;font-size:14px}
+
+#disk{width:min(590px,94vw);max-height:90dvh}
+#diskFields{border:0;padding:0;margin:0;min-width:0}
+.diskSummary,.diskSettings{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.diskSummary{background:#e9efe8;border-radius:12px;padding:15px;margin:16px 0}
+.diskSummary strong{display:block;font:clamp(17px,3vw,23px) Georgia;margin-top:5px}
+.diskSettings label{margin:0;display:flex;flex-direction:column;justify-content:space-between;gap:6px}
+#disk input[type=number]{width:100%;min-width:0}
+#usage .row{font-size:14px;padding:4px 0}
+#usage span{flex-shrink:0;font-variant-numeric:tabular-nums}
+#usage progress{width:100%;height:10px;accent-color:#286149}
+#saveDisk{background:#234e42;color:white}
+#diskWarning,#clearDisk{color:#903525}
+#diskResult{font-weight:600}
+@media(max-width:480px){#disk{padding:14px}.diskSettings{grid-template-columns:1fr}#disk .actions button{width:100%}}
+#television{width:min(510px,94vw);max-height:90dvh}
+#tvForm input:not([type=checkbox]){width:100%;padding:11px;border:1px solid #d6dbd6;border-radius:8px}
+#pairTV,#showNow:enabled{color:white;background:#234e42}
+#tvResult,#tvNotice,#tvSummary{font-size:14px;font-weight:600}
+#tvNotice:empty{display:none}
+#disconnectTV{color:#903525}
 </style>
 <header><b>Frame TV Moments</b><div class="row"><a id="jump" href="#settings">Instellingen</a><select id="lang" aria-label="Taal / Language"><option value="nl">NL</option><option value="en">EN</option></select></div></header>
 <main id="slides" tabindex="-1"><article><section><div><h1>Je fotoreeks</h1><div id="info"></div></div><nav hidden><button aria-label="Vorige" onclick="show(i-1)">‹</button><button aria-label="Volgende" onclick="show(i+1)">›</button></nav></section>
 <figure id="hero"><p>Je fotomap wordt gelezen…</p></figure><div class="row"><small id="caption"></small><small id="when"></small></div>
 <div class="strip" id="strip"></div><div role="status" id="status" aria-live="polite"></div>
-<footer>Frame TV Moments controleert elk kwartier op nieuwe foto’s. De wisseltijd op je tv stel je in via Home Assistant.<br>Optionele weergegevens van <a href="https://open-meteo.com/" rel="noreferrer">Open-Meteo</a> voor Hellevoetsluis.</footer></article>
+<div id="remote" hidden>
+<div class="actions"><button id="sync">Nu synchroniseren</button><button id="pick">Visite · foto’s kiezen</button><button id="openDisk">Opslagbeheer</button><button id="resume" hidden>Normale reeks hervatten</button></div>
+<p id="guestMode" hidden>Visitestand actief</p>
+<div class="actions"><strong id="tvState"></strong><button id="manageTV">Mijn televisie</button><button id="showNow" disabled>Nu tonen op tv</button></div>
+<small id="wakeHint"></small>
+<p role="status" id="tvNotice"></p>
+<dialog id="television" aria-labelledby="tvTitle">
+<div class="row"><h2 id="tvTitle">Mijn televisie</h2><button id="closeTV">Sluiten</button></div>
+<p id="tvSummary"></p>
+<small>Schakel de tv zelf in en verbind hem met hetzelfde netwerk als de NAS. Bevestig het koppelverzoek op de tv.</small>
+<div class="actions"><button id="findTV">Televisie zoeken</button><select id="foundTV" hidden aria-label="Samsung"></select></div>
+<form id="tvForm">
+<label for="tvName">Naam televisie</label><input id="tvName" maxlength="60" required>
+<label for="tvHost">Lokaal IP-adres</label><input id="tvHost" placeholder="192.168.1.50" maxlength="15" required>
+<label for="tvMac">MAC-adres voor Wake-on-LAN (optioneel)</label><input id="tvMac" placeholder="AA:BB:CC:DD:EE:FF" maxlength="17">
+<label><input id="tvAuto" type="checkbox">Automatisch synchroniseren in Art Mode</label>
+<label><input id="tvShuffle" type="checkbox">Willekeurige volgorde bij toepassen wisseltijd</label>
+<small>Schakel andere mapsynchronisatie uit voordat je deze koppeling gebruikt. Alleen gecontroleerde eigen uploads worden opgeruimd.</small>
+<div class="actions"><button id="pairTV">Televisie koppelen</button><button id="saveTV" type="button">Instellingen opslaan</button></div>
+</form>
+<div id="pairedActions" class="actions"><button id="testTV">Verbinding testen</button><button id="seeCurrent">Huidige collage bekijken</button><button id="disconnectTV">Ontkoppelen</button></div>
+<p id="tvResult" role="status"></p>
+</dialog>
+<div id="tv" hidden><label for="duration">Wisseltijd op de tv</label>
+<div class="actions"><select id="duration"><option value="">Kies een tijd</option><option value="3min">3 min</option><option value="5min">5 min</option><option value="15min">15 min</option><option value="1h">1 uur</option><option value="12h">12 uur</option><option value="1d">1 dag</option><option value="7d">7 dagen</option></select><button id="apply">Toepassen</button></div>
+<small>Automatische synchronisatie en wisseltijd werken alleen in Art Mode.</small></div>
+<small id="localOnly">Koppel je Samsung The Frame via Mijn televisie.</small>
+<p role="status" id="feedback"></p>
+<dialog id="disk" aria-labelledby="diskTitle">
+<div class="row"><h2 id="diskTitle">Opslagbeheer</h2><button id="closeDisk">Sluiten</button></div>
+<div class="diskSummary"><div><small>App-opslag</small><strong id="diskTotal">…</strong></div><div><small>Vrije ruimte</small><strong id="diskFree">…</strong></div></div>
+<div id="usage"></div>
+<small>Dit overzicht telt de mappen data en output. Je originele fotomap valt buiten het budget.</small>
+<p><small id="diskWarning"></small></p>
+<form id="diskForm"><fieldset id="diskFields" disabled>
+<div class="diskSettings">
+<label>Totaalbudget (MB)<input id="disk-total" type="number" min="1" max="1000000" required></label>
+<label>iCloud-cache (MB)<input id="disk-cloud" type="number" min="1" max="1000000" required></label>
+<label>Visitecache (MB)<input id="disk-guest" type="number" min="1" max="1000000" required></label>
+<label>Vrijhouden (MB)<input id="disk-reserve" type="number" min="1" max="1000000" required></label>
+<label>Ongebruikt bewaren (dagen)<input id="disk-days" type="number" min="1" max="3650" required></label>
+</div>
+<label><input id="disk-auto" type="checkbox">Automatisch opruimen</label>
+<label><input id="disk-clearGuest" type="checkbox">Visitecache wissen bij hervatten of albumwissel</label>
+<small>De limieten blijven gelden als automatisch opruimen uitstaat. Een lagere limiet kan bij opslaan oudere downloads verwijderen.</small>
+<div class="actions"><button id="saveDisk">Instellingen opslaan</button><button type="button" id="cleanDisk">Nu opruimen</button><button type="button" id="clearDisk">Cache leegmaken</button></div>
+</fieldset></form>
+<p id="diskResult" role="status"></p>
+<small>Opruimen verwijdert verlopen downloads en maakt ruimte tot de limieten zijn gehaald. Cache leegmaken verwijdert alle beheerde downloads. Je originele foto’s en huidige collages blijven staan.</small>
+</dialog>
+<dialog id="picker"><div class="row"><h2>Foto’s voor visite</h2><button id="cancel">Sluiten</button></div>
+<label for="guestSource">Fotobron voor visite</label>
+<select id="guestSource"><option value="pick">Zelf foto’s kiezen</option><option value="cloud">Gedeeld iCloud-album</option></select>
+<div id="visitCloud" hidden>
+<label for="guestLink">Openbare iCloud-albumlink</label>
+<input id="guestLink" type="password" autocomplete="off" placeholder="https://photos.icloud.com/shared/album/…" style="width:100%;padding:11px;border:1px solid #d6dbd6;border-radius:8px;font-size:16px">
+<small>Iedereen met de link kan het album bekijken. We tonen maximaal 60 van de nieuwste foto’s. Na hervatten wissen we de visitelink. Opslagbeheer bepaalt of downloads bewaard blijven.</small>
+<p id="reuseGuest" hidden><small>Laat de link leeg om het huidige visitealbum te gebruiken.</small></p>
+</div>
+<small id="pickHint">Kies maximaal 60 foto’s uit het opgeslagen album. De selectie vervangt de reeks tot je die hervat.</small>
+<label><input id="guestCollage" type="checkbox">Maak collages van mijn selectie</label>
+<label id="guestLimit" class="row" hidden>Maximaal aantal foto’s per collage<select id="guestMax" style="width:auto"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
+<div id="grid"></div><button id="startGuest">Selectie tonen</button> <output id="number"></output></dialog>
+</div>
+<footer>Elk kwartier zoeken we naar nieuwe foto’s.</footer></article>
 <aside id="settings"><div class="row"><h2>Samenstelling</h2><a href="#slides" id="preview">Voorbeeld</a></div><form id="form"><fieldset id="fields" disabled style="margin:0;padding:0;border:0;min-width:0">
 <label for="source">Fotobron</label><select id="source" onchange="sourceUI()"><option value="nas">Map op de NAS</option><option value="icloud">Openbaar iCloud-album</option></select>
 <div id="local"><label for="album">Album op de NAS</label><select id="album"></select>
 <label id="unlink" hidden><input type="checkbox" id="forget">Opgeslagen iCloud-link wissen</label></div>
 <div id="cloud" hidden><label for="link">Openbare albumlink</label>
 <input id="link" autocomplete="off" type="password" style="width:100%;padding:10px;border:1px solid #d6dbd6;border-radius:8px" placeholder="https://photos.icloud.com/…">
-<small id="cloudStatus"></small><p><small>Iedereen met de openbare link kan de foto’s bekijken. Gebruik een apart tv-album. Bestaande kopieën op de NAS blijven bewaard.</small></p></div>
+<small id="cloudStatus"></small><p><small>Iedereen met de openbare link kan de foto’s bekijken. Gebruik een apart tv-album. Opslagbeheer bepaalt hoe lang downloads bewaard blijven.</small></p></div>
 <label><input type="checkbox" id="seasonal">Foto’s uit dit seizoen eerst</label>
 <small>Op basis van de opnamedatum, uit alle jaren. Bij een tekort vullen we aan uit hetzelfde album.</small>
-<div class="lbl" id="countLabel">Foto’s per collage</div><div class="row" id="counts" role="group" aria-labelledby="countLabel"></div>
+<div class="lbl" id="countLabel">Maximaal aantal foto’s per collage</div><div class="row" id="counts" role="group" aria-labelledby="countLabel"></div><small id="rangeHint"></small>
 <label for="style">Achtergrond</label><select id="style"><option value="Linnen">Linnen</option><option value="Galerie">Galerie</option><option value="Wit">Wit</option><option value="Salie">Salie</option><option value="Klei">Klei</option><option value="Mist">Mist</option></select>
 <label class="row" for="gap">Tussenruimte <output id="px"></output></label><input id="gap" type="range" min="0" max="120" oninput="el('px').value=this.value+' px'">
 <label><input type="checkbox" id="fit">Toon foto’s zonder bijsnijden</label>
 <label><input type="checkbox" id="season">Kleur per seizoen</label>
-<label><input type="checkbox" id="weather">Kleur afstemmen op het weer</label>
-<small>Bij het maken van de reeks kan het weer de seizoenskleur vervangen.</small>
 <hr><label class="row">Maximaal aantal collages<input type="number" id="amount" min="1" max="60" required></label>
 <label class="row">Nieuwe reeks na (uur)<input type="number" id="hours" min="1" max="168" required></label>
 </fieldset><p><small>Opslaan vervangt de huidige reeks.</small></p><button id="make" disabled>Opslaan en reeks maken</button><small id="saveResult" role="status"></small><small id="error" role="alert"></small></form></aside></main>
 <script>
 const el=id=>document.getElementById(id)
 const english={
+ "Mijn televisie":"My TV","Televisie zoeken":"Find TV","Naam televisie":"TV name","Lokaal IP-adres":"Local IP address","MAC-adres voor Wake-on-LAN (optioneel)":"Wake-on-LAN MAC address (optional)",
+ "Schakel de tv zelf in en verbind hem met hetzelfde netwerk als de NAS. Bevestig het koppelverzoek op de tv.":"Turn the TV on and connect it to the NAS network. Accept the pairing prompt on the TV.",
+ "Automatisch synchroniseren in Art Mode":"Automatically sync in Art Mode","Willekeurige volgorde bij toepassen wisseltijd":"Shuffle when applying the interval",
+ "Schakel andere mapsynchronisatie uit voordat je deze koppeling gebruikt. Alleen gecontroleerde eigen uploads worden opgeruimd.":"Disable other folder sync before pairing. Only verified uploads from this app are removed.",
+ "Televisie koppelen":"Pair TV","Verbinding testen":"Test connection","Huidige collage bekijken":"View current slide","Ontkoppelen":"Unpair",
+ "Plak de openbare link van je gedeelde iCloud-album en sla de instellingen op.":"Paste your public shared iCloud album link and save the settings.",
+ "Nog geen album gekoppeld":"No album linked yet",
+ "Dit overzicht telt de mappen data en output. Je originele fotomap valt buiten het budget.":"Includes the data and output folders. Your source library is outside the budget.",
+ "Opslaglimiet bereikt. De vorige reeks blijft staan.":"Storage limit reached. Previous slides are preserved.",
+ "Totaalbudget (MB)":"Total budget (MB)","Opslagbeheer":"Storage","App-opslag":"App storage","Vrije ruimte":"Free space","iCloud-cache (MB)":"iCloud cache (MB)","Visitecache (MB)":"Guest cache (MB)","Vrijhouden (MB)":"Reserve (MB)","Ongebruikt bewaren (dagen)":"Keep unused files (days)","Automatisch opruimen":"Automatic cleanup","Visitecache wissen bij hervatten of albumwissel":"Clear guest cache on resume or album change","Instellingen opslaan":"Save settings","Nu opruimen":"Clean up now","Cache leegmaken":"Clear cache",
+ "De limieten blijven gelden als automatisch opruimen uitstaat. Een lagere limiet kan bij opslaan oudere downloads verwijderen.":"Limits still apply with automatic cleanup off. Saving a lower limit may remove older downloads.",
+ "Opruimen verwijdert verlopen downloads en maakt ruimte tot de limieten zijn gehaald. Cache leegmaken verwijdert alle beheerde downloads. Je originele foto’s en huidige collages blijven staan.":"Cleanup removes expired downloads and frees space to meet limits. Clear cache removes all managed downloads. Originals and current slides are preserved.",
+ "Fotobron voor visite":"Guest photo source","Zelf foto’s kiezen":"Choose individual photos","Gedeeld iCloud-album":"Shared iCloud album","Openbare iCloud-albumlink":"Public iCloud album link",
+ "Iedereen met de link kan het album bekijken. We tonen maximaal 60 van de nieuwste foto’s. Na hervatten wissen we de visitelink. Opslagbeheer bepaalt of downloads bewaard blijven.":"Anyone with the link can view this album. We show up to 60 recent photos. Resuming removes the guest link. Storage settings control download retention.",
+ "Laat de link leeg om het huidige visitealbum te gebruiken.":"Leave blank to reuse the current guest album.",
+ "Maak collages van mijn selectie":"Make collages from my selection",
+ "Nu tonen op tv":"Show on TV now",
+ "Nu synchroniseren":"Sync now","Visite · foto’s kiezen":"Guests · choose photos","Normale reeks hervatten":"Resume normal slideshow",
+ "Visitestand actief":"Guest mode active",
+ "Wisseltijd op de tv":"TV slide interval","Kies een tijd":"Choose an interval","1 uur":"1 hour","12 uur":"12 hours","1 dag":"1 day","7 dagen":"7 days","Toepassen":"Apply",
+ "Automatische synchronisatie en wisseltijd werken alleen in Art Mode.":"Automatic sync and interval changes only work in Art Mode.",
+ "Koppel je Samsung The Frame via Mijn televisie.":"Pair your Samsung Frame under My TV.",
+ "Foto’s voor visite":"Guest photos","Sluiten":"Close","Selectie tonen":"Show selection",
+ "Kies maximaal 60 foto’s uit het opgeslagen album. De selectie vervangt de reeks tot je die hervat.":"Choose up to 60 photos from the saved album. The selection replaces the slideshow until you resume.",
+ "Elk kwartier zoeken we naar nieuwe foto’s.":"We check for new photos every 15 minutes.",
  "Vorige": "Previous",
  "Volgende": "Next",
  "Je fotoreeks": "Your slideshow",
  "Je fotomap wordt gelezen…": "Reading your photos…",
- "Frame TV Moments controleert elk kwartier op nieuwe foto’s. De wisseltijd op je tv stel je in via Home Assistant.": "Frame TV Moments checks for new photos every 15 minutes. Set the slide interval in Home Assistant.",
- "Optionele weergegevens van": "Optional weather data from",
- "voor Hellevoetsluis.": "for Hellevoetsluis.",
  "Samenstelling": "Slideshow settings",
  "Fotobron": "Photo source",
  "Map op de NAS": "NAS folder",
@@ -61,10 +179,10 @@ const english={
  "Album op de NAS": "NAS album",
  "Opgeslagen iCloud-link wissen": "Forget saved iCloud link",
  "Openbare albumlink": "Public album link",
- "Iedereen met de openbare link kan de foto’s bekijken. Gebruik een apart tv-album. Bestaande kopieën op de NAS blijven bewaard.": "Anyone with the public link can view these photos. Use a dedicated TV album. Existing copies stay on the NAS.",
+ "Iedereen met de openbare link kan de foto’s bekijken. Gebruik een apart tv-album. Opslagbeheer bepaalt hoe lang downloads bewaard blijven.": "Anyone with the public link can view these photos. Use a dedicated TV album. Storage settings control download retention.",
  "Foto’s uit dit seizoen eerst": "Prefer photos from this season",
  "Op basis van de opnamedatum, uit alle jaren. Bij een tekort vullen we aan uit hetzelfde album.": "Uses capture dates across all years. Other photos from the album fill any gaps.",
- "Foto’s per collage": "Photos per collage",
+ "Maximaal aantal foto’s per collage": "Maximum photos per collage",
  "Achtergrond": "Background",
  "Linnen": "Linen",
  "Galerie": "Gallery",
@@ -75,16 +193,12 @@ const english={
  "Tussenruimte": "Spacing",
  "Toon foto’s zonder bijsnijden": "Show full photos without cropping",
  "Kleur per seizoen": "Seasonal background",
- "Kleur afstemmen op het weer": "Match the weather",
- "Bij het maken van de reeks kan het weer de seizoenskleur vervangen.": "Local weather can override the seasonal colour when generating slides.",
  "Maximaal aantal collages": "Maximum slides",
  "Nieuwe reeks na (uur)": "Refresh after (hours)",
  "Opslaan en reeks maken": "Save and generate slides",
  "Lente": "Spring",
  "Zomer": "Summer",
  "Herfst": "Autumn",
- "Weer": "Weather",
- "weer onbereikbaar": "weather unavailable",
  "iCloud-album ophalen…": "Fetching iCloud album…",
  "Bezig met verbinden": "Connecting",
  "Album leeg of niet bereikbaar": "Album empty or unavailable",
@@ -111,7 +225,15 @@ while(walker.nextNode()){
  const node=walker.currentNode, key=node.data.trim()
  if(Object.hasOwn(english,key))texts.push([node,node.data,key])
 }
+function rangeHint(){
+ const max=+el('counts').querySelector(':checked')?.value
+ if(!max)return
+ const min=max===2?1:2
+ el('rangeHint').textContent=max===1?(en?'One photo per slide.':'Eén foto per dia.'):(en?'Varies between '+min+' and '+max+' photos.':'Wisselt tussen '+min+' en '+max+' foto’s.')
+}
+el('counts').onchange=rangeHint
 function translate(){
+ rangeHint()
  document.documentElement.lang=en?'en':'nl'
  for(const [node,original,key] of texts)node.data=original.replace(key,t(key))
  document.querySelectorAll('nav button').forEach((b,j)=>b.setAttribute('aria-label',t(j?'Volgende':'Vorige')))
@@ -143,11 +265,11 @@ function sourceUI(){
  el('link').placeholder=data.linked?t('Laat leeg om de link te behouden'):'https://photos.icloud.com/…'
 }
 let saving=false,revision=0,data,i=0,stamp=-1,ready=false
-for(let n=1;n<=6;n++)el('counts').insertAdjacentHTML('beforeend','<label><input type="checkbox" value="'+n+'"><span>'+n+'</span></label>')
+for(let n=1;n<=6;n++)el('counts').insertAdjacentHTML('beforeend','<label><input type="radio" name="maximum" value="'+n+'"><span>'+n+'</span></label>')
 function show(j){
  const a=data.slides
  document.querySelector('nav').hidden=a.length<2
- if(!a.length){el('hero').innerHTML=en?'<p><strong>Add photos to get started</strong><br>Put images in the photos folder or enter a public iCloud album link, then select Save and generate slides.</p>':'<p><strong>Voeg foto’s toe op de NAS</strong><br>Gebruik een openbare iCloud-link of de map photos en klik op ‘Opslaan en reeks maken’.</p>';return}
+ if(!a.length){el('hero').innerHTML=en?'<p><strong>Add photos to get started</strong><br>Put images in the photos folder or enter a public iCloud album link, then select Save and generate slides.</p>':'<p><strong>Koppel je fotoalbum</strong><br>Gebruik de openbare link van je gedeelde iCloud-album of de map photos en klik op ‘Opslaan en reeks maken’.</p>';return}
  i=(j+a.length)%a.length
  const buttons=Array.from(el('strip').children)
  buttons.forEach((b,k)=>{
@@ -157,6 +279,245 @@ function show(j){
  el('hero').replaceChildren(buttons[i].firstChild.cloneNode())
  el('caption').textContent=(i+1)+' / '+a.length+'   ·   '+a[i].n+(en?(a[i].n===1?' photo':' photos'):(a[i].n===1?' foto':' foto’s'))+'   ·   '+data.note.split(' · ').map(t).join(' · ')
  const b=buttons[i];el('strip').scrollLeft=b.offsetLeft-el('strip').offsetLeft-120
+}
+let diskLoaded=false,diskPending='',diskRevision=0
+function bytes(n){
+ const units=['B','kB','MB','GB','TB']
+ let i=0
+ while(n>=1000&&i<4){i++;n/=1000}
+ return n.toLocaleString(en?'en-GB':'nl-NL',{maximumFractionDigits:2})+' '+units[i]
+}
+async function loadDisk(){
+ const rev=++diskRevision
+ try{
+  const r=await fetch('/storage')
+  if(!r.ok)throw Error()
+  const {options,sizes,total,free,protected:unmanaged}=await r.json()
+  if(rev!==diskRevision||!el('disk').open)return
+  el('diskTotal').textContent=bytes(total)+' / '+bytes(options.total*1000000)
+  el('diskFree').textContent=bytes(free)
+  const labels=en?['iCloud cache','Guest cache','4K slides','Previews','Temporary files','History and other files']:['iCloud-cache','Visitecache','4K-collages','Voorvertoningen','Tijdelijke bestanden','Geschiedenis en overige bestanden']
+  el('usage').replaceChildren()
+  const warnings=[]
+  for(const [i,key] of ['cloud','guest','output','previews','temporary','other'].entries()){
+   const row=document.createElement('div'),num=document.createElement('span')
+   row.className='row'
+   num.textContent=bytes(sizes[key])
+   row.append(labels[i],num)
+   el('usage').append(row)
+   if(i<2){
+    const limit=options[key]*1000000,bar=document.createElement('progress')
+    bar.max=limit;bar.value=sizes[key];bar.setAttribute('aria-label',labels[i])
+    num.textContent+=' / '+bytes(limit)
+    el('usage').append(bar)
+    if(sizes[key]>limit)warnings.push(labels[i]+(en?' exceeds its limit.':' boven de limiet.'))
+   }
+  }
+  if(total>options.total*1000000)warnings.push(en?'Above total budget.':'Totaalbudget overschreden.')
+  if(unmanaged)warnings.push(bytes(unmanaged)+(en?' of unverified files will be kept.':' aan niet-geverifieerde bestanden blijft staan.'))
+  if(free<options.reserve*1000000)warnings.push(en?'Free space below reserve.':'Te weinig vrije ruimte.')
+  el('diskWarning').textContent=warnings.join(' ')
+  if(!diskLoaded){
+   for(const [key,value] of Object.entries(options)){
+    const input=el('disk-'+key)
+    if(input.type==='checkbox')input.checked=value
+    else input.value=value
+   }
+   diskLoaded=true
+  }
+  el('diskFields').disabled=data.busy||sending
+ }catch{el('diskResult').textContent=en?'Cannot read storage.':'Opslag uitlezen mislukt.'}
+}
+el('openDisk').onclick=()=>{
+ diskLoaded=false;diskPending=''
+ el('diskFields').disabled=true;el('diskResult').textContent=''
+ el('disk').showModal();loadDisk()
+}
+el('closeDisk').onclick=()=>el('disk').close()
+function diskAction(action,options={}){
+ diskPending=action
+ el('diskResult').textContent=en?'Processing…':'Bezig…'
+ control(action,options)
+}
+el('diskForm').onsubmit=e=>{
+ e.preventDefault()
+ const values={}
+ for(const input of el('diskFields').querySelectorAll('input'))
+  values[input.id.slice(5)]=input.type==='checkbox'?input.checked:+input.value
+ diskAction('storage',{options:values})
+}
+el('cleanDisk').onclick=()=>diskAction('clean')
+el('clearDisk').onclick=()=>{
+ if(confirm(en?'Clear all managed downloads? They may be downloaded again.':'Alle beheerde downloads wissen? De app kan ze later opnieuw downloaden.'))diskAction('clear')
+}
+
+let sending=false
+const tvText={
+ paired:['Gekoppeld.','Paired.'],tested:['Verbinding geslaagd.','Connection successful.'],
+ saved:['Tv-instellingen opgeslagen.','TV settings saved.'],
+ failed:['Tv-opdracht mislukt. Controleer het IP-adres, de toestemming en Art Mode.','TV command failed. Check the IP, pairing permission and Art Mode.'],
+ found:['Kies een gevonden apparaat en controleer het adres.','Select a device and verify its address.'],
+ none:['Geen tv gevonden. Vul het IP-adres handmatig in.','No TV found. Enter its IP manually.'],
+ sent:['Fotoreeks op de tv gesynchroniseerd.','Slides synchronized to TV.'],
+ inactive:['Tv niet in Art Mode of onbereikbaar. De reeks staat lokaal klaar.','TV unavailable or outside Art Mode. Slides are ready locally.'],
+ mac:['Schakel de tv zelf in of stel het MAC-adres in.','Turn on your TV or configure a MAC address.'],
+ protected:['Reeks gesynchroniseerd. Onbevestigde oude beelden zijn behouden.','Slides synchronized. Unverified old images were kept.'],
+ interval:['Wisseltijd bevestigd door de tv.','Interval confirmed by TV.']
+}
+function renderTV(busy){
+ const v=data.television
+ const stamp=v.lastSync?new Date(v.lastSync*1000).toLocaleString(en?'en-GB':'nl-NL'):'—'
+ el('tvSummary').textContent=el('tvState').textContent+(data.connected?(en?' · Last sync ':' · Laatste sync ')+stamp:'')
+ const msg=v.progress?(en?'Uploading ':'Uploaden ')+v.progress:tvText[v.notice]?.[en?1:0]||''
+ el('tvNotice').textContent=data.connected?msg:''
+ el('tvResult').textContent=busy?(en?'Working…':'Bezig…'):msg
+ el('pairedActions').hidden=el('saveTV').hidden=!data.connected
+ for(const id of ['testTV','findTV','pairTV','saveTV','disconnectTV'])el(id).disabled=busy
+ el('seeCurrent').disabled=busy||!v.current||data.mode!=='art'||!data.slides.some(s=>s.file===v.current)
+ const select=el('foundTV')
+ if(select.dataset.list!==JSON.stringify(v.found)){
+  select.dataset.list=JSON.stringify(v.found)
+  select.replaceChildren(new Option(en?'Select IP':'Kies IP-adres',''),...v.found.map(ip=>new Option(ip,ip)))
+  select.hidden=!v.found.length
+ }
+}
+el('manageTV').onclick=()=>{
+ const v=data.television
+ el('tvName').value=v.name||'The Frame'
+ el('tvHost').value=v.host||''
+ el('tvMac').value=v.mac||''
+ el('tvAuto').checked=v.automatic??true
+ el('tvShuffle').checked=v.shuffle||false
+ el('television').showModal()
+}
+el('closeTV').onclick=()=>el('television').close()
+el('findTV').onclick=()=>control('discover')
+el('foundTV').onchange=e=>{if(e.target.value)el('tvHost').value=e.target.value}
+function tvOptions(){
+ return {name:el('tvName').value.trim(),host:el('tvHost').value.trim(),mac:el('tvMac').value.trim(),automatic:el('tvAuto').checked,shuffle:el('tvShuffle').checked}
+}
+el('tvForm').onsubmit=e=>{
+ e.preventDefault()
+ control('pair',{options:tvOptions()})
+}
+el('saveTV').onclick=()=>{
+ if(!el('tvForm').reportValidity())return
+ if(tvOptions().host!==data.television.host){
+  el('tvResult').textContent=en?'Pair again to change IP.':'Koppel opnieuw om het IP-adres te wijzigen.'
+  return
+ }
+ control('preferences',{options:tvOptions()})
+}
+el('testTV').onclick=()=>control('testTV')
+el('disconnectTV').onclick=()=>{
+ if(confirm(en?'Forget the connection? Photos stay on the TV.':'Koppeling vergeten? De foto’s blijven op de tv staan.'))control('disconnect')
+}
+el('seeCurrent').onclick=()=>{
+ const j=data.slides.findIndex(s=>s.file===data.television.current)
+ if(j>=0){el('television').close();show(j);el('hero').scrollIntoView()}
+}
+
+function controls(){
+ if(data.connected===undefined)return
+ const guest=!!data.guest?.length,busy=data.busy||sending||saving
+ if(el('disk').open){
+  el('diskFields').disabled=busy||!diskLoaded
+  if(!busy&&!sending){
+   if(diskPending){
+    const ok=data.result===diskPending
+    el('diskResult').textContent=ok?((diskPending==='storage'?(en?'Saved. ':'Opgeslagen. '):'')+bytes(data.removed)+(en?' freed.':' vrijgemaakt.')):(en?'Action failed.':'Actie mislukt.')
+    diskPending=''
+   }
+   loadDisk()
+  }
+ }
+ el('remote').hidden=false
+ el('resume').hidden=el('guestMode').hidden=!guest
+ if(guest)el('guestMode').textContent=t('Visitestand actief')+(data.guestCloud?' · iCloud':'')+' · '+(data.guestMax>1?(en?'collages of up to ':'collages van maximaal ')+data.guestMax+(en?' photos':' foto’s'):(en?'one photo per slide':'één foto per dia'))
+ el('fields').disabled=guest||saving
+ el('make').disabled=guest||busy
+ const modes=en?{art:'Art Mode',off:'Off',watching:'Watching TV',unknown:'Unknown'}:{art:'Art Mode',off:'Uit',watching:'Televisie kijken',unknown:'Onbekend'}
+ el('tvState').textContent=(data.television.name||'TV')+' · '+(data.connected?modes[data.mode]:(en?'Not linked':'Niet gekoppeld'))
+ el('showNow').disabled=busy||!data.canShow||!data.slides.length
+ el('wakeHint').textContent=data.connected?(en?'Only Show on TV now can wake the TV or interrupt viewing.':'Alleen ‘Nu tonen op tv’ kan de tv wekken of het kijken onderbreken.'):''
+ renderTV(busy)
+ el('tv').hidden=!data.connected
+ el('localOnly').hidden=data.connected
+ for(const id of ['sync','pick','resume','apply'])el(id).disabled=busy
+ el('pick').disabled=busy
+ if(el('duration').dataset.saved!==data.duration){
+   el('duration').dataset.saved=data.duration
+   el('duration').value=data.duration
+ }
+ el('apply').disabled=busy||data.mode!=='art'||!el('duration').value
+ const results=en?{full:'Storage limit reached. Check Storage.',local:'Local slides updated.'}:
+ {full:'Opslaglimiet bereikt. Controleer Opslagbeheer.',local:'Lokale reeks bijgewerkt.'}
+ el('feedback').textContent=busy?(en?'Processing…':'Bezig…'):results[data.result]||''
+}
+async function control(action,options={}){
+ if(sending||data.busy)return
+ sending=true;controls()
+ try{
+  const r=await fetch('/control',{method:'POST',headers:{'X-Frame':'1'},body:JSON.stringify({action,...options})})
+  if(!r.ok)throw Error()
+  sending=false;await update()
+ }catch{
+  if(diskPending){diskPending='';el('diskResult').textContent=en?'Action failed.':'Actie mislukt.'}
+  sending=false;controls()
+  if(el('television').open){el('tvResult').textContent=en?'Check the IP and MAC address.':'Controleer het IP- en MAC-adres.';return}
+  if(options.link){alert(en?'Check the public iCloud album link.':'Controleer de openbare iCloud-albumlink.');return}
+  el('feedback').textContent=en?'Request failed. Try again.':'Opdracht mislukt. Probeer opnieuw.'
+ }
+}
+el('showNow').onclick=()=>control('show')
+el('sync').onclick=()=>control('sync')
+el('resume').onclick=()=>control('resume')
+el('duration').onchange=controls
+el('apply').onclick=()=>control('duration',{duration:el('duration').value})
+el('picker').onclose=()=>{el('guestLink').value=''}
+el('cancel').onclick=()=>el('picker').close()
+el('pick').onclick=async()=>{
+ try{
+  const r=await fetch('/photos'),photos=await r.json()
+  const source=el('guestSource'),link=el('guestLink')
+  source.value=data.guestAll||!photos.length?'cloud':'pick'
+  el('reuseGuest').hidden=!data.guestCloud
+  source.options[0].disabled=!photos.length
+  const chosen=new Set((data.guest||[]).filter(key=>photos.some(([id])=>id===key)))
+  const collage=el('guestCollage')
+  collage.checked=data.guestMax>1
+  const limit=Math.max(...data.config.counts)
+  el('guestMax').value=collage.checked?data.guestMax:(limit>1?limit:5)
+  collage.onchange=()=>{el('guestLimit').hidden=!collage.checked}
+  collage.onchange()
+  const grid=el('grid')
+  grid.replaceChildren()
+  function count(){
+   const cloud=source.value==='cloud'
+   el('visitCloud').hidden=!cloud
+   grid.hidden=el('pickHint').hidden=el('number').hidden=cloud
+   el('number').textContent=chosen.size+' / 60'
+   el('startGuest').textContent=cloud?(en?'Show album':'Album tonen'):t('Selectie tonen')
+   el('startGuest').disabled=cloud?!link.value.trim()&&!data.guestCloud:!chosen.size
+  }
+  for(const [id,name] of photos){
+   const label=document.createElement('label'),box=document.createElement('input'),img=new Image()
+   box.type='checkbox';box.checked=chosen.has(id)
+   box.onchange=()=>{
+    if(box.checked&&chosen.size>=60)box.checked=false
+    box.checked?chosen.add(id):chosen.delete(id);count()
+   }
+   img.alt='';img.loading='lazy';img.src='/thumb/'+id
+   label.title=name;label.append(box,img,name);grid.append(label)
+  }
+  source.onchange=link.oninput=count
+  el('startGuest').onclick=()=>{
+   const options=source.value==='cloud'?{link:link.value.trim()}:{ids:[...chosen]}
+   el('picker').close()
+   control('guest',{...options,guestMax:collage.checked?+el('guestMax').value:1})
+  }
+  count();el('picker').showModal()
+ }catch{el('feedback').textContent=en?'No photos available.':'Geen foto’s beschikbaar.'}
 }
 async function update(){
  const id=++revision
@@ -173,8 +534,9 @@ async function update(){
  }
  if(!ready){
  for(let key of ['gap','style','hours','amount'])el(key).value=c[key]
- for(let key of ['fit','season','weather','seasonal'])el(key).checked=c[key]
- for(let box of el('counts').querySelectorAll('input'))box.checked=c.counts.includes(+box.value)
+ for(let key of ['fit','season','seasonal'])el(key).checked=c[key]
+ for(let box of el('counts').querySelectorAll('input'))box.checked=Math.max(...c.counts)===+box.value
+ rangeHint()
  el('px').value=c.gap+' px';ready=true;el("fields").disabled=false;el("source").value=c.source
  }
  sourceUI()
@@ -184,6 +546,7 @@ async function update(){
  el('info').textContent=data.total+(en?' unique photos · ':' unieke foto’s · ')+data.slides.length+' collages'
  el('status').textContent=(message(data.message||'')||(data.used||0)+(en?' photos used in this set':' foto’s verwerkt in deze reeks'))+(data.bad?' · '+data.bad+(en?' files skipped':' bestanden overgeslagen'):'')
  if(data.config.seasonal&&data.used&&!data.message)el('status').textContent+=' · '+t(data.seasonName)+' '+data.inSeason+(en?' · other photos ':' · aangevuld ')+(data.used-data.inSeason)
+ controls()
  if(stamp!==data.stamp){
  stamp=data.stamp;el('strip').replaceChildren()
  data.slides.forEach((s,j)=>{let b=document.createElement('button'),img=new Image();img.src='/'+s.file+'?v='+stamp;img.alt='Collage '+(j+1);b.append(img);b.onclick=()=>show(j);el('strip').append(b)})
@@ -198,7 +561,7 @@ el('form').onsubmit=async e=>{
  if(!c.counts.length){el('error').textContent=t('Kies minstens één aantal.');return}
  for(let k of ['gap','amount','hours'])c[k]=+el(k).value
  for(let k of ['style','album'])c[k]=el(k).value
- for(let k of ['fit','weather','season','seasonal'])c[k]=el(k).checked
+ for(let k of ['fit','season','seasonal'])c[k]=el(k).checked
  c.source=el('source').value
  if(c.source==='icloud'){c.link=el('link').value.trim();c.album=''}
  else c.forget=el('forget').checked
@@ -207,7 +570,7 @@ el('form').onsubmit=async e=>{
  saving=false;el('fields').disabled=false;await update()
 }
 document.addEventListener('keydown',e=>{
- if(e.target.closest('input,select,textarea')||!data?.slides.length)return
+ if(el('television').open||el('disk').open||el('picker').open||e.target.closest('input,select,textarea')||!data?.slides.length)return
  if(e.key==='ArrowLeft')show(i-1)
  if(e.key==='ArrowRight')show(i+1)
 })

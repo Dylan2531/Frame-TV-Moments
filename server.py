@@ -1,31 +1,90 @@
 """Lokaal beheer en planning / Local administration and scheduling."""
 from gallery import *
-import icloud
-import base64,hmac,io
-from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+import icloud,storage
+import base64,hmac,io,tempfile
 from urllib.parse import urlsplit
+import frame_tv
+tv=frame_tv.Television()
+catalog={}
+pending={}
+TV_ACTIONS=('show','duration','pair','preferences','disconnect','discover','testTV','poll')
+
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 
 lock=threading.Lock()
 state=load(DATA/'state.json',dict(history={},last={},stamp=0,slides=[],note=''))
-cfg={**DEFAULT,**load(DATA/'settings.json',{})}
-status=dict(busy=False,message='',total=0,bad=0,albums=[])
+def read_settings():
+    first_source='icloud' if os.getenv('FRAME_DEFAULT_SOURCE')=='icloud' else 'nas'
+    stored=load(DATA/'settings.json',{})
+    return {**DEFAULT,'source':first_source,**{k:v for k,v in stored.items() if k in DEFAULT}}
+
+cfg=read_settings()
+status=dict(result='',busy=False,message='',total=0,bad=0,albums=[])
 trigger=threading.Event()
-def refresh(force=False):
-    global state
+guest_key=DATA/'guest-album.key'
+thumb_slots=threading.BoundedSemaphore(2)
+
+def prepare(group):
+    keep=set()
+    for photo in group:
+        path=storage.materialize(photo,keep,icloud.download)
+        with Image.open(path) as im:
+            w,h=im.size
+            if im.getexif().get(274) in (5,6,7,8):w,h=h,w
+        photo.update(path=path,ratio=w/h)
+
+def render_bytes(pic,quality):
+    buf=io.BytesIO()
+    pic.save(buf,'JPEG',quality=quality,subsampling=2,optimize=quality>90)
+    return buf.getvalue()
+
+def verify_slide(path,old):
+    if path.is_symlink():raise ValueError('link')
+    if not path.exists():return
+    if not old or not path.is_file() or path.stat().st_nlink!=1:raise ValueError('foreign file')
+    digest=old.get('previewHash' if path.parent==DATA else 'fileHash')
+    if digest:
+        if hashlib.sha256(path.read_bytes()).hexdigest()!=digest:raise ValueError('changed file')
+    else:
+        # Legacy slides registered by the prior generator.
+        with Image.open(path) as im:
+            if im.format!='JPEG' or im.size!=((1104,621) if path.parent==DATA else (3840,2160)):
+                raise ValueError('unexpected image')
+
+
+def refresh(force=False,selection=None,guest_max=None,album_key=None):
+    global state,catalog
+    storage.check_paths()
+    storage.guard(DATA)
+    storage.guard(OUT)
+    if selection is None:
+        selection=[] if state.get('guestAll') else state.get('guest',[])
+        guest_max=state.get('guestMax',1)
+        if state.get('guestCloud'):album_key=guest_key.read_text()
+    guest_cloud=bool(album_key)
+    whole_album=guest_cloud and not selection
+    guest_max=(guest_max or 1) if selection or guest_cloud else 1
+    catalog={}
     c=cfg.copy()
-    if c['source']=='icloud':
+    if guest_cloud or c['source']=='icloud':
+        if not guest_cloud and not (DATA/'album.key').is_file():
+            status.update(message='Plak de openbare link van je gedeelde iCloud-album en sla de instellingen op.',
+                          cloud='Nog geen album gekoppeld',total=0)
+            return
         status.update(message='iCloud-album ophalen…',cloud='Bezig met verbinden')
         try:
-            folder,failed=icloud.sync((DATA/'album.key').read_text(),DATA/'icloud',lambda msg: status.update(message=msg))
+            photos=icloud.listing(album_key or (DATA/'album.key').read_text(),
+                                  'guest' if guest_cloud else 'cloud')
         except Exception:
             status.update(cloud='Album leeg of niet bereikbaar',message='Controleer de openbare link. De vorige reeks blijft staan.',total=0)
             return
-        photos,_,bad=scan('',folder)
+        bad=0
         albums=status['albums']
-        status['cloud']=f'{len(photos)} foto’s · {failed} downloads mislukt'
+        status['cloud']=f'{len(photos)} foto’s'
     else:
         status['cloud']=''
-        photos,albums,bad=scan(c['album'])
+        photos,albums,bad=scan(c['album'],cache_fits=storage.cache_fits)
+    catalog={p["id"]:p for p in photos}
     month=datetime.now().month
     q=quarter(month)
     matching={p['id'] for p in photos if p['date'] and quarter(int(p['date'][5:7]))==q}
@@ -34,57 +93,123 @@ def refresh(force=False):
     if not photos:
         status['message']='Geen leesbare foto’s in deze selectie. Bestaande collages blijven staan.'
         return
+    if whole_album:
+        # Keep the newest photos when the album exceeds the guest limit.
+        selection=[p['id'] for p in sorted(photos,key=lambda p:(p['date'],p['id']),reverse=True)[:60]]
+    if selection:
+        if not all(key in catalog for key in selection):
+            status['message']='Een gekozen foto ontbreekt. Kies opnieuw of hervat de normale reeks.'
+            return
+        photos=[catalog[key] for key in selection]
+        c.update(counts=[guest_max],amount=len(photos),seasonal=False,guest=selection)
     signature=hashlib.sha256(json.dumps([sorted((p['id'],p['date']) for p in photos),c,month if c['seasonal'] or c['season'] else 0],sort_keys=True).encode()).hexdigest()
-    if not force and state.get('signature')==signature and time.time()-state['stamp']<3600*c['hours'] and all((OUT/s['file']).exists() for s in state['slides']):
+    if not force and state.get('signature')==signature and (selection or time.time()-state['stamp']<3600*c['hours']) and all((OUT/s['file']).exists() for s in state['slides']):
         status['message']=''
         return
     hist=state['history'].copy();last=state['last']
     ages=state.get('ages',{}).copy()
-    if c['seasonal']:
+    if selection:
+        c['_queue']=photos.copy()
+        last={}
+    elif c['seasonal']:
         c.update(_queue=season_order(photos,ages,month),_quarter=q)
     color,note=palette(c); slides=[]
-    stage=DATA/'staging';stage.mkdir(exist_ok=True)
+    if 'kind' in photos[0]:c['_prepare']=prepare
+    batch=storage.Batch()
+    previous={slide['file']:slide for slide in state['slides']}
     used=set()
-    for i in range(c['amount']):
-        status['message']=f'Collage {i+1} wordt gemaakt…'
-        plan,last=choose(photos,hist,c,last)
-        pic=paint(plan,color,c)
-        filename=f'frame-{i+1:03}.jpg'
-        pic.save(stage/filename,'JPEG',quality=91,subsampling=2,optimize=True)
-        pic.thumbnail((1104,621))
-        pic.save(stage/('preview-'+filename),'JPEG',quality=86)
-        slides.append(dict(file=filename,n=len(plan)))
-        used.update(last['ids'])
-        if len(used)==len(photos):break
-    for s in slides:
-        file=s['file']
-        tmp=OUT/('.'+file+'.tmp')
-        tmp.write_bytes((stage/file).read_bytes())
-        tmp.replace(OUT/file)
-        (stage/file).unlink()
-        (stage/('preview-'+file)).replace(DATA/file)
-    for old in state['slides'][len(slides):]:
-        if re.fullmatch('frame-[0-9]{3}\\.jpg',old['file']):
-            (OUT/old['file']).unlink(missing_ok=True)
-            (DATA/old['file']).unlink(missing_ok=True)
-    if c['seasonal']:
-        now=time.time()
-        for ident in used:ages[ident]=now
-    newer=dict(ages=ages,inSeason=len(matching & used),history=hist,last=last,stamp=time.time(),slides=slides,note=note,signature=signature,used=len(used))
-    save(DATA/'state.json',newer)
+    try:
+        for i in range(c['amount']):
+            status['message']=f'Collage {i+1} wordt gemaakt…'
+            plan,last=choose(photos,hist,c,last)
+            pic=paint(plan,color,c)
+            filename=f'frame-{i+1:03}.jpg'
+            raw=render_bytes(pic,91)
+            batch.add(OUT/filename,raw)
+            pic.thumbnail((1104,621))
+            preview=render_bytes(pic,86)
+            batch.add(DATA/filename,preview)
+            slides.append(dict(file=filename,n=len(plan),fileHash=hashlib.sha256(raw).hexdigest(),
+                               previewHash=hashlib.sha256(preview).hexdigest()))
+            used.update(last['ids'])
+            if len(used)==len(photos):break
+        for _,path in batch.items:verify_slide(path,previous.get(path.name))
+        obsolete=[]
+        for old in state['slides'][len(slides):]:
+            if re.fullmatch(r'frame-[0-9]{3}\.jpg',old['file']):
+                for root in (OUT,DATA):
+                    path=root/old['file']
+                    verify_slide(path,old)
+                    obsolete.append(path)
+        if c['seasonal']:
+            now=time.time()
+            for ident in used:ages[ident]=now
+        if selection:hist,last=state['history'],state['last']
+        newer=dict(guestCloud=guest_cloud,guestAll=whole_album,guest=selection,guestMax=guest_max,
+                   ages=ages,inSeason=len(matching & used),history=hist,last=last,stamp=time.time(),
+                   slides=slides,note=note,signature=signature,used=len(used))
+        if guest_cloud and (not guest_key.exists() or guest_key.read_text()!=album_key):
+            batch.add(guest_key,album_key.encode())
+        batch.add(DATA/'state.json',json.dumps(newer).encode())
+        storage.guard(DATA)
+        storage.guard(OUT)
+        for tmp,path in batch.items:tmp.replace(path)
+        for path in obsolete:path.unlink(missing_ok=True)
+    finally:batch.close()
+    was_guest=state.get('guestCloud')
     state=newer
+    if not guest_cloud:guest_key.unlink(missing_ok=True)
+    if storage.options['clearGuest']:
+        if guest_cloud:storage.clean('guest',album=photos[0]['album'])
+        elif was_guest:storage.clean('guest',clear=True)
     status['message']=''
 
+def run_job(job):
+    action=job.get('action')
+    if action in ('storage','clean','clear'):
+        if action=='storage':storage.configure(job['options'])
+        removed=storage.maintain(manual=action!='storage',clear=action=='clear')
+        status.update(result=action,removed=removed)
+        return
+    if action in TV_ACTIONS:
+        operate_tv(action,job)
+        return
+    storage.maintain()
+    refresh(action in ('make','guest','resume'),job.get('ids'),job.get('guestMax'),job.get('albumKey'))
+    if action and not status['message']:
+        status['result']='local'
+        if tv.config and (action=='sync' or tv.config['automatic']):
+            operate_tv('sync',job)
+
+def operate_tv(action,job):
+    try:
+        if action!='poll':status['result']=''
+        tv.run(action,state['slides'],job)
+    except Exception:
+        tv.mode='unknown'
+        if action!='poll' or tv.progress:tv.notice='failed'
+    finally:tv.progress=''
+
 def worker():
+    next_check=next_tv=0
     while True:
         with lock:
             status['busy']=True
-            force=trigger.is_set();trigger.clear()
-        try:refresh(force)
+            job=pending.copy();pending.clear();trigger.clear()
+            if not job and time.monotonic()<next_check and tv.config:
+                job=dict(action='poll')
+        try:run_job(job)
+        except storage.Full:
+            status.update(result='full',message='Opslaglimiet bereikt. De vorige reeks blijft staan.')
         except Exception as e:
             status['message']='Verwerking mislukt. Controleer fotomappen en schrijfrechten. '+type(e).__name__
         finally:status['busy']=False
-        trigger.wait(900)
+        now=time.monotonic()
+        if job.get('action') not in TV_ACTIONS+('storage','clean','clear'):
+            next_check=now+900
+        if job.get('action')=='poll' or next_tv<=now:next_tv=now+20
+        deadline=min(next_check,next_tv) if tv.config else next_check
+        trigger.wait(max(0,deadline-now))
 
 def require(condition):
     if not condition:raise ValueError()
@@ -94,7 +219,7 @@ def validate(d):
     require(set(d)==set(DEFAULT))
     require(d['style'] in COLORS and d['album'] in ['']+status['albums'])
     require(isinstance(d['counts'],list) and 1<=len(d['counts'])<=6 and all(type(i)==int and 1<=i<=6 for i in d['counts']))
-    for k in ('fit','season','weather','seasonal'):require(type(d[k])==bool)
+    for k in ('fit','season','seasonal'):require(type(d[k])==bool)
     for k,m,M in [('gap',0,120),('amount',1,60),('hours',1,168)]:require(type(d[k])==int and m<=d[k]<=M)
 
 class App(BaseHTTPRequestHandler):
@@ -114,7 +239,27 @@ class App(BaseHTTPRequestHandler):
         if not self.auth():return self.respond(code=401)
         path=urlsplit(self.path).path
         if path=='/':return self.respond(Path('index.html').read_bytes(),'text/html; charset=utf-8')
-        if path=='/state':return self.respond(json.dumps(dict(**{**status,'busy':status['busy'] or trigger.is_set()},linked=(DATA/'album.key').exists(),config=cfg,**{k:v for k,v in state.items() if k not in ('history','last','signature','ages')})).encode(),'application/json')
+        if path=='/storage':return self.respond(json.dumps(storage.report()).encode(),'application/json')
+        if path=='/photos':
+            return self.respond(json.dumps([[k,p['name'] if 'kind' in p else p['path'].name] for k,p in catalog.items()]).encode(),'application/json')
+        if path.startswith('/thumb/'):
+            photo=catalog.get(path[7:])
+            if not photo:return self.respond(code=404)
+            try:
+                if 'kind' in photo:
+                    with thumb_slots:
+                        file=storage.cached(photo)
+                        raw=file.read_bytes() if file else icloud.download(photo)
+                else:
+                    file=photo['path']
+                    if file.is_symlink() or hashlib.sha256(raw:=file.read_bytes()).hexdigest()!=photo['id']:raise ValueError()
+                with Image.open(io.BytesIO(raw)) as im:
+                    im.thumbnail((260,260))
+                    buf=io.BytesIO()
+                    ImageOps.exif_transpose(im).convert('RGB').save(buf,'JPEG')
+                    return self.respond(buf.getvalue(),'image/jpeg')
+            except Exception:return self.respond(code=404)
+        if path=='/state':return self.respond(json.dumps(dict(**tv.public(),**{**status,'busy':status['busy'] or trigger.is_set()},linked=(DATA/'album.key').exists(),config=cfg,**{k:v for k,v in state.items() if k not in ('history','last','signature','ages')})).encode(),'application/json')
         if path[1:] in [s['file'] for s in state['slides']]:
             try:return self.respond((DATA/path[1:]).read_bytes(),'image/jpeg')
             except OSError:pass
@@ -122,13 +267,46 @@ class App(BaseHTTPRequestHandler):
     def do_POST(self):
         global cfg
         if not self.auth():return self.respond(code=401)
-        if self.path!='/make' or self.headers.get('X-Frame')!='1':return self.respond(code=403)
+        if self.path not in ('/make','/control') or self.headers.get('X-Frame')!='1':return self.respond(code=403)
         with lock:
             if status['busy'] or trigger.is_set():return self.respond(code=409)
             try:
                 size=int(self.headers['Content-Length'])
-                if not 0<size<4096:raise ValueError()
+                if not 0<size<8192:raise ValueError()
                 d=json.loads(self.rfile.read(size))
+                if self.path=='/control':
+                    action=d['action']
+                    require(action in ('sync','guest','resume','storage','clean','clear')+TV_ACTIONS and action!='poll')
+                    if action=='show':require(state['slides'])
+                    if action in TV_ACTIONS and action not in ('discover','pair'):require(tv.config)
+                    job=dict(action=action)
+                    if action in ('pair','preferences'):
+                        job['options']=frame_tv.settings(d['options'])
+                        if action=='preferences':require(job['options']['host']==tv.config['host'])
+                    if action=='storage':
+                        storage.validate(d['options'])
+                        job.update(options=d['options'])
+                    if action=='guest':
+                        link=d.get('link','').strip()
+                        ids=d.get('ids',[])
+                        require(isinstance(ids,list) and len(ids)<=60 and len(set(ids))==len(ids))
+                        if link:
+                            require(not ids)
+                            job['albumKey']=icloud.token(link)
+                        else:
+                            require(all(k in catalog for k in ids))
+                            if state.get('guestCloud'):job['albumKey']=guest_key.read_text()
+                            else:require(ids)
+                        maximum=d.get('guestMax',1)
+                        require(type(maximum)==int and 1<=maximum<=6)
+                        job.update(ids=ids,guestMax=maximum)
+                    if action=='resume':job.update(ids=[])
+                    if action=='duration':
+                        require(d['duration'] in frame_tv.INTERVALS)
+                        job.update(duration=d['duration'])
+                    pending.update(job);status.update(result='',message='');trigger.set()
+                    return self.respond(b'ok')
+                require(not state.get('guest'))
                 link=d.pop('link','').strip()
                 forget=d.pop('forget',False)
                 require(type(forget)==bool)
@@ -136,22 +314,41 @@ class App(BaseHTTPRequestHandler):
                 secret=DATA/'album.key'
                 if link and d['source']=='icloud':
                     value=icloud.token(link)
-                    tmp=DATA/'.key.tmp'
-                    tmp.write_text(value);tmp.chmod(0o600);tmp.replace(secret)
+                    with tempfile.NamedTemporaryFile(dir=DATA,delete=False) as f:
+                        f.write(value.encode())
+                    Path(f.name).replace(secret)
                 if d['source']=='icloud' and not secret.exists():raise ValueError()
                 if forget and d['source']=='nas':secret.unlink(missing_ok=True)
             except Exception:return self.respond(code=400)
-            save(DATA/'settings.json',d);cfg=d;trigger.set()
+            save(DATA/'settings.json',d);cfg=d;pending.update(action='make');status.update(result='');trigger.set()
         self.respond(b'ok')
-if __name__=='__main__':
+def main(listener):
+    global auth,worker_thread
+    from socketserver import BaseServer
+    class LocalHTTP(ThreadingHTTPServer):
+        def __init__(self):
+            endpoint=(os.getenv('HOST','127.0.0.1'),8080)
+            BaseServer.__init__(self,endpoint,App)
+            self.socket=listener
+            self.server_name,self.server_port=endpoint
+            self.server_bind_local()
+            self.server_activate()
+
+        def server_bind_local(self):
+            import socket
+            self.socket.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
+            self.socket.bind(self.server_address)
+
     password=os.getenv('FRAME_PASSWORD','')
     if len(password)<14 or not password.isascii():raise SystemExit('Kies minstens 14 ASCII-tekens voor FRAME_PASSWORD / Use at least 14 ASCII characters for FRAME_PASSWORD.')
     auth=b'Basic '+base64.b64encode(('frame:'+password).encode())
-    import tempfile
     for folder in (DATA,OUT):
         with tempfile.TemporaryFile(dir=folder):pass
     if not os.access(SRC,os.R_OK|os.X_OK):
         raise SystemExit('Geen leestoegang tot photos / Cannot read photos')
     worker_thread=threading.Thread(target=worker,daemon=True)
     worker_thread.start()
-    ThreadingHTTPServer((os.getenv('HOST','127.0.0.1'),8080),App).serve_forever()
+    LocalHTTP().serve_forever()
+
+if __name__=='__main__':
+    raise SystemExit('Use python -I -S run_local.py in Docker')

@@ -1,8 +1,8 @@
 """Openbaar album zonder Apple ID. / Public album reader. No Apple ID, cookies, or local filenames from the network."""
-import hashlib, json, os, re, string, uuid
+import io, hashlib, json, os, re, string, uuid
 from datetime import datetime, timezone
-from urllib.parse import urlsplit, urlencode
-from urllib.request import build_opener, HTTPRedirectHandler, Request
+from urllib.parse import urlencode
+import local_net
 from urllib.error import HTTPError
 from PIL import Image
 
@@ -11,23 +11,10 @@ def token(link):
     if not m: raise ValueError('link')
     return m[1]
 
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self,*args): return None
-
 def fetch(url,body=None):
-    u=urlsplit(url)
-    if u.scheme!='https' or not re.fullmatch(r'(?:[a-zA-Z0-9-]+\.)+(?:icloud\.com|icloud-content\.com|apple\.com)(?::443)?',u.netloc):
-        raise ValueError('host')
-    headers={'User-Agent':'Mozilla/5.0 Frame-TV-Moments/1.2'}
-    if body is not None:
-        headers.update({'Content-Type':'application/json'})
-        if '/database/' in url:
-            headers.update({'Content-Type':'text/plain;charset=UTF-8','Origin':'https://photos.icloud.com','Referer':'https://photos.icloud.com/'})
-    req=Request(url,None if body is None else json.dumps(body).encode(),headers)
-    with build_opener(NoRedirect).open(req,timeout=25) as f:
-        buf=f.read(40_000_001)
-    if len(buf)>40_000_000: raise ValueError('size')
-    return json.loads(buf) if body is not None else buf
+    local_net.apple_url(url,body is not None)
+    raw=local_net.request('apple',url=url,body=body)
+    return json.loads(raw) if body is not None else raw
 
 def modern(key):
     api='/database/1/com.apple.photos.cloud/production/'
@@ -100,7 +87,7 @@ def date_prefix(value):
         return datetime.strptime(str(value)[:10],'%Y-%m-%d').date().isoformat()
     except (ValueError,OSError,OverflowError):return 'unknown'
 
-def sync(key,root,progress):
+def listing(key,kind):
     readers=(legacy,modern) if len(key)<=16 else (modern,legacy)
     for reader in readers:
         try:
@@ -108,29 +95,20 @@ def sync(key,root,progress):
             if items:break
         except Exception:continue
     else:raise ValueError('empty or inaccessible')
-    directory=root/hashlib.sha256(key.encode()).hexdigest()
-    directory.mkdir(parents=True,exist_ok=True)
-    names=set()
-    failed=0
-    for i,(ident,(checksum,date,url)) in enumerate(items.items(),1):
-        progress(f'iCloud · {i} van {len(items)}')
-        digest=hashlib.sha256((ident+str(checksum)).encode()).hexdigest()
-        path=directory/(date_prefix(date)+'-'+digest+'.jpg')
-        tmp=directory/'.incomplete'
-        try:
-            if not path.exists():
-                tmp.write_bytes(fetch(url))
-                with Image.open(tmp) as img:
-                    if img.format not in ('JPEG','PNG','HEIF','HEIC','WEBP') or img.width*img.height>60_000_000:raise ValueError()
-                    img.thumbnail((64,64));img.load()
-                tmp.replace(path)
-            names.add(path)
-        except Exception:
-            failed+=1
-            tmp.unlink(missing_ok=True)
-            if failed>=10 and not names:raise ValueError('download')
-    if not names: raise ValueError('no images')
-    if not failed:
-        for old in directory.glob('*.jpg'):
-            if old not in names and re.fullmatch(r'(?:unknown|\d{4}-\d\d-\d\d)-[a-f0-9]{64}\.jpg',old.name):old.unlink()
-    return directory,failed
+    album=hashlib.sha256(key.encode()).hexdigest()
+    photos={}
+    for ident,(checksum,date,url) in items.items():
+        digest=hashlib.sha256((album+str(checksum or ident)).encode()).hexdigest()
+        prefix=date_prefix(date)
+        photos[digest]=dict(id=digest,date='' if prefix=='unknown' else prefix,
+                            kind=kind,album=album,url=url,name=prefix+'-'+digest[:8]+'.jpg')
+    return list(photos.values())
+
+def download(photo):
+    raw=fetch(photo['url'])
+    with Image.open(io.BytesIO(raw)) as im:
+        if im.format not in ('JPEG','PNG','HEIF','HEIC','WEBP') or im.width*im.height>60_000_000:
+            raise ValueError('image')
+        im.thumbnail((64,64))
+        im.load()
+    return raw
