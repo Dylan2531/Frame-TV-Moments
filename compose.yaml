@@ -1,0 +1,18 @@
+services:
+  gallery:
+    build: .
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"
+    environment:
+      FRAME_PASSWORD: "${FRAME_PASSWORD:?Stel FRAME_PASSWORD in via .env}"
+    ports:
+      - "${NAS_IP:?Vul NAS_IP in}:8787:8080"
+    volumes:
+      - ./photos:/app/photos:ro
+      - ./output:/app/output
+      - ./data:/app/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1536m
+    pids_limit: 64
