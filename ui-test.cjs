@@ -14,7 +14,13 @@ const assert=require('node:assert/strict')
    assert.equal(await page.locator('h1').innerText(),locale==='nl-NL'?'Je fotoreeks':'Your slideshow')
    await page.waitForSelector('#hero img')
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+   await page.evaluate(()=>Promise.all(Array.from(document.images,img=>img.decode())))
    await page.screenshot({path:'screen-'+width+'.png',fullPage:true})
+   const thumbnail=await page.locator('#strip button').count()
+   if(thumbnail>1){
+    await page.locator('nav button').last().click()
+    assert.match(await page.innerText('#caption'),/^2 /)
+   }
    await page.selectOption('#source','icloud')
    assert(await page.locator('#link').isVisible())
    await page.selectOption('#source','nas')

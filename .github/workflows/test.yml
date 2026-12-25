@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     env:
       COMPOSE_FILE: compose.test.yaml
@@ -15,7 +15,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Testomgeving bouwen / Build test environment
         run: |
-          echo "TEST_PASSWORD=$(openssl rand -hex 18)" >> "$GITHUB_ENV"
+          password=$(openssl rand -hex 18)
+          echo "::add-mask::$password"
+          echo "TEST_PASSWORD=$password" >> "$GITHUB_ENV"
           mkdir -p .test/{photos,data,output}
           sudo chown -R 1000:1000 .test
           docker compose -f compose.yaml config --quiet
@@ -31,7 +33,7 @@ jobs:
       - name: Mobiel en desktop / Mobile and desktop
         run: |
           npm install --no-save playwright@1.56.1
-          npx playwright install --with-deps chromium
+          npx playwright install chromium
           node ui-test.cjs
       - uses: actions/upload-artifact@v4
         if: always()
