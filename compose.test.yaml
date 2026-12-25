@@ -2,6 +2,7 @@
 services:
   gallery:
     build: .
+    user: "${TEST_UID:-1000}:${TEST_GID:-1000}"
     environment:
       FRAME_PASSWORD: "${TEST_PASSWORD:?Gebruik het testscript / Run the test script}"
     ports: ["127.0.0.1:8788:8080"]

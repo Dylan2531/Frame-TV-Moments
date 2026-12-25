@@ -11,13 +11,21 @@ nav button{min-height:44px;width:44px}button:disabled{cursor:default;opacity:.5}
 @media(min-width:851px){article{position:sticky;top:18px;align-self:start}}
 @media(max-width:850px){#jump{display:inline}aside{padding:18px}footer{margin:12px 0}figure{margin-top:18px}input,select{font-size:16px}}
 @media(max-width:480px){header{padding:12px 5%}b{font-size:17px}b:before{display:none}h1{font-size:28px}#when{flex-shrink:1}nav{gap:5px}#info{line-height:1.5}}
+@media(max-width:850px){
+ main{display:flex;flex-direction:column;gap:12px}
+ article{display:contents}footer{order:3}aside{margin:4px 0}
+ figure{margin:10px 0 2px}.strip{padding:5px 3px}#status{margin-top:0}
+ #preview{display:inline}#settings{scroll-margin-top:12px}
+}
+@media(min-width:851px){#preview{display:none}}
+#saveResult{display:block;color:#23523f;line-height:1.55}
 </style>
 <header><b>Frame TV Moments</b><div class="row"><a id="jump" href="#settings">Instellingen</a><select id="lang" aria-label="Taal / Language"><option value="nl">NL</option><option value="en">EN</option></select></div></header>
-<main><article><section><div><h1>Je fotoreeks</h1><div id="info"></div></div><nav hidden><button aria-label="Vorige" onclick="show(i-1)">‹</button><button aria-label="Volgende" onclick="show(i+1)">›</button></nav></section>
+<main id="slides" tabindex="-1"><article><section><div><h1>Je fotoreeks</h1><div id="info"></div></div><nav hidden><button aria-label="Vorige" onclick="show(i-1)">‹</button><button aria-label="Volgende" onclick="show(i+1)">›</button></nav></section>
 <figure id="hero"><p>Je fotomap wordt gelezen…</p></figure><div class="row"><small id="caption"></small><small id="when"></small></div>
 <div class="strip" id="strip"></div><div role="status" id="status" aria-live="polite"></div>
 <footer>Frame TV Moments controleert elk kwartier op nieuwe foto’s. De wisseltijd op je tv stel je in via Home Assistant.<br>Optionele weergegevens van <a href="https://open-meteo.com/" rel="noreferrer">Open-Meteo</a> voor Hellevoetsluis.</footer></article>
-<aside id="settings"><h2>Samenstelling</h2><form id="form"><fieldset id="fields" disabled style="margin:0;padding:0;border:0;min-width:0">
+<aside id="settings"><div class="row"><h2>Samenstelling</h2><a href="#slides" id="preview">Voorbeeld</a></div><form id="form"><fieldset id="fields" disabled style="margin:0;padding:0;border:0;min-width:0">
 <label for="source">Fotobron</label><select id="source" onchange="sourceUI()"><option value="nas">Map op de NAS</option><option value="icloud">Openbaar iCloud-album</option></select>
 <div id="local"><label for="album">Album op de NAS</label><select id="album"></select>
 <label id="unlink" hidden><input type="checkbox" id="forget">Opgeslagen iCloud-link wissen</label></div>
@@ -35,7 +43,7 @@ nav button{min-height:44px;width:44px}button:disabled{cursor:default;opacity:.5}
 <small>Bij het maken van de reeks kan het weer de seizoenskleur vervangen.</small>
 <hr><label class="row">Maximaal aantal collages<input type="number" id="amount" min="1" max="60" required></label>
 <label class="row">Nieuwe reeks na (uur)<input type="number" id="hours" min="1" max="168" required></label>
-</fieldset><p><small>Opslaan vervangt de huidige reeks.</small></p><button id="make" disabled>Opslaan en reeks maken</button><small id="error" role="alert"></small></form></aside></main>
+</fieldset><p><small>Opslaan vervangt de huidige reeks.</small></p><button id="make" disabled>Opslaan en reeks maken</button><small id="saveResult" role="status"></small><small id="error" role="alert"></small></form></aside></main>
 <script>
 const el=id=>document.getElementById(id)
 const english={
@@ -113,7 +121,7 @@ el('lang').onchange=()=>{
  en=el('lang').value==='en'
  translate()
  try{localStorage.setItem('frame.language',el('lang').value)}catch{}
- el('error').textContent=''
+ el('error').textContent='';el('saveResult').textContent=''
  if(data){sourceUI();show(i);showDate()}
  update()
 }
@@ -184,6 +192,7 @@ async function update(){
  }
  }catch{if(id!==revision)return;el('make').disabled=true;el('status').textContent=t('Geen verbinding met Frame TV Moments.')}
 }
+el('form').oninput=()=>{el('saveResult').textContent='';el('error').textContent=''}
 el('form').onsubmit=async e=>{
  e.preventDefault();if(saving||!ready||data.busy)return;const c={counts:Array.from(el('counts').querySelectorAll(':checked'),b=>+b.value)}
  if(!c.counts.length){el('error').textContent=t('Kies minstens één aantal.');return}
@@ -193,8 +202,8 @@ el('form').onsubmit=async e=>{
  c.source=el('source').value
  if(c.source==='icloud'){c.link=el('link').value.trim();c.album=''}
  else c.forget=el('forget').checked
- saving=true;el('fields').disabled=true;el('make').disabled=true;el('error').textContent=''
- try{const r=await fetch('/make',{method:'POST',headers:{'X-Frame':'1'},body:JSON.stringify(c)});if(!r.ok)throw Error();el('link').value='';el('forget').checked=false}catch{el('error').textContent=t('Opslaan mislukt. Controleer de link of map en probeer opnieuw.')}
+ el('saveResult').textContent='';saving=true;el('fields').disabled=true;el('make').disabled=true;el('error').textContent=''
+ try{const r=await fetch('/make',{method:'POST',headers:{'X-Frame':'1'},body:JSON.stringify(c)});if(!r.ok)throw Error();el('link').value='';el('forget').checked=false;el('saveResult').textContent=en?'Settings saved. Check the preview for progress.':'Opgeslagen. Bekijk de voortgang bij het voorbeeld.';if(matchMedia('(max-width:850px)').matches){el('slides').focus({preventScroll:true});el('slides').scrollIntoView()}}catch{el('error').textContent=t('Opslaan mislukt. Controleer de link of map en probeer opnieuw.')}
  saving=false;el('fields').disabled=false;await update()
 }
 document.addEventListener('keydown',e=>{
