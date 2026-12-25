@@ -4,7 +4,7 @@
 
 ## Nederlands
 
-De NAS haalt de foto’s zelf op. Je Mac mag uitstaan. Laat Docker en de NAS draaien met internettoegang. De container start na een herstart vanzelf, tenzij je hem handmatig hebt gestopt. Bewaar de map `data` met de instellingen en de geheime albumcode. De NAS leest het album bij het starten, daarna elk kwartier en bij **Nu synchroniseren**. Bij een bestaande installatie blijft de eerder gekozen bron actief tot je die wijzigt.
+De NAS haalt de foto’s zelf op. Je Mac mag uitstaan. Laat Docker en de NAS draaien. Na de bouw kan de app met een lokale fotomap zonder internet werken. Voor een iCloud-album is internet nodig. De container start na een herstart vanzelf, tenzij je hem handmatig hebt gestopt. Bewaar de map `data` met de instellingen en de geheime albumcode. De NAS leest het album bij het starten, daarna elk kwartier en bij **Nu synchroniseren**. Bij een bestaande installatie blijft de eerder gekozen bron actief tot je die wijzigt.
 
 Maak eerst een test met 8–12 foto's, waarvan enkele staand. Je kunt de webpagina en de uitvoer bekijken voordat je de tv koppelt. De TV blijft je eigen wisseltijd gebruiken.
 
@@ -16,7 +16,7 @@ Bij de eerste bouw haalt Docker het Python-basisimage en de beeldbibliotheken Pi
 - Het Python-app-proces krijgt een vooraf gemaakte luistersocket. Linux blokkeert het aanmaken van nieuwe netwerksockets en zelfstandig verbinden vóór de beeldbibliotheken worden geladen. Een klein proces met alleen de Python-standaardbibliotheek opent de toegestane verbindingen.
 - De tv gebruikt een privé-IPv4-adres, TCP 8001 en 8002 en de door de tv aangewezen lokale overdrachtspoort. Na de eerste koppeling wordt de certificaatvingerafdruk gecontroleerd. Bij een gewijzigd certificaat ontkoppel je de tv en controleer je het adres voordat je opnieuw koppelt. Apparaatdetectie gebruikt lokale SSDP-multicast en Wake-on-LAN gebruikt UDP 9.
 - Bij een gedeeld iCloud-album of visitealbum gebruikt de NAS DNS en HTTPS voor Apple-albuminformatie, downloadadressen, miniaturen en foto's. De toegestane hosts en API-paden staan in `local_net.apple_url`. HTTP, andere bestemmingen, omleidingen en automatische proxyinstellingen zijn geblokkeerd. Wijzigingen bij Apple kunnen een aanpassing van deze lijst vereisen.
-- De app heeft geen externe weerfunctie, statistiekdienst of online tv-bediening. De procesfilter is geen firewall voor de hele NAS of tv. Het netwerkproces zelf heeft internettoegang. Gebruik voor onafhankelijk netwerktoezicht ook de firewall van je eigen netwerk.
+- De app heeft geen externe weerfunctie, statistiekdienst of online tv-bediening. Het procesfilter is geen firewall voor de hele NAS of tv. Het netwerkproces zelf heeft internettoegang. Gebruik voor onafhankelijk netwerktoezicht ook de firewall van je eigen netwerk.
 
 ### Bijwerken en terugzetten
 
@@ -32,7 +32,7 @@ Kies Fotobron → Openbaar iCloud-album, plak de link en klik op Opslaan en reek
 De geheime linkcode staat lokaal in data/album.key. Kies NAS en vink het wissen van de link aan om de verbinding te stoppen. De cache in data/icloud blijft dan bestaan. Gebruik zo nodig Cache leegmaken en controleer ook de uitvoer, previews en tv. Schakel de openbare website apart bij Apple uit. Deel de map data nooit. Gebruik voor openbare broncode alleen de bestanden uit de schone distributie. Kies voor publicatie zelf een passende licentie.
 
 ### Slimme fotoselectie
-Foto’s uit dit seizoen eerst staat standaard aan en werkt los van achtergrondkleur. Winter is december t/m februari, lente maart t/m mei, zomer juni t/m augustus, herfst september t/m november. Het systeem gebruikt de originele EXIF-datum, een datum in de bestandsnaam (bij iCloud de aangeleverde opnamedatum) of de EXIF-wijzigingsdatum. Datumloze foto's kunnen aanvullen. Het systeem herkent geen sneeuw of strand en gaat uit van Nederlandse seizoenen.
+Foto’s uit dit seizoen eerst staat standaard aan en werkt los van achtergrondkleur. Winter is december t/m februari, lente maart t/m mei, zomer juni t/m augustus, herfst september t/m november. Voor lokale bestanden gebruikt de app EXIF-gegevens of een datum in de bestandsnaam. Bij iCloud gebruikt de app de datum uit Apples albuminformatie. Datumloze foto's kunnen aanvullen. Het systeem herkent geen sneeuw of strand en gaat uit van Nederlandse seizoenen.
 
 Met de seizoensvoorkeur aan krijgt iedere foto maximaal één plek per reeks. Eerst komen passende maanden uit alle jaren, met voorrang voor ongebruikte en daarna het langst geleden gekozen beelden. Foto’s van verschillende dagen krijgen waar mogelijk een eigen plaats in de collage. Daarna volgen reservemateriaal uit nabije maanden, datumloze beelden en andere seizoenen. Bij te weinig materiaal kan de laatste collage kleiner zijn. Een kleine wintercollectie kan dagelijks terugkomen. Bij voldoende winterbeelden blijven andere seizoenen buiten de selectie. Schakel de voorkeur uit voor een volledige rotatie van alle foto's.
 
@@ -50,7 +50,8 @@ Gebruik Docker met Compose v2 of nieuwer. Bouw vanuit de uitgepakte develop-map.
        docker compose logs --tail 50
 
 4. Open http://IP-VAN-DE-NAS:8787 en log in als frame met je eigen wachtwoord. De ingebouwde webserver gebruikt HTTP Basic zonder versleuteling. Gebruik alleen op een afgeschermd, vertrouwd netwerk, liefst achter een HTTPS-proxy. Zet geen poort open naar internet. Bescherm .env en de mappen met privéfoto's. De app heeft geen toegang tot Docker of Apple-inloggegevens nodig.
-5. Bij een nieuwe installatie is Openbaar iCloud-album geselecteerd. Plak de openbare albumlink en kies het maximum en de stijl. Opslaan maakt direct een reeks en vervangt de eerdere gegenereerde bestanden. Bekijk ook output op de NAS. Er is geen aparte publicatiestap. De voorvertoning toont de bestanden, geen live tv-status.
+5. Kies de fotobron. **Openbaar iCloud-album** is de standaard bij een nieuwe installatie. Plak de openbare albumlink. Voor lokaal gebruik kies je **Map op de NAS** en zet je foto's in `photos`.
+6. Kies het maximum en de stijl. Klik op **Opslaan en reeks maken**. Controleer de voorvertoning en open een JPEG in `output` voordat je de tv koppelt. De voorvertoning toont de gegenereerde reeks. De tv-status staat bij **Mijn televisie**.
 
 ## Opslagbeheer
 
@@ -74,7 +75,18 @@ Houd `photos`, `data` en `output` strikt gescheiden. Plaats eigen foto's uitslui
 
 ## Direct bedienen
 
-**Nu synchroniseren** controleert meteen het opgeslagen album en werkt de reeks bij bij wijzigingen. **Visite** toont 1–60 gekozen beelden als losse dia’s of collages tot je de normale reeks hervat. Vink “Maak collages van mijn selectie” aan en kies een maximum voor visite. Elke gekozen foto komt één keer aan bod. Ook na een herstart blijft de selectie actief. Hervatten maakt een nieuwe reeks met je gewone instellingen.
+| Bediening | Wat gebeurt er? |
+| --- | --- |
+| **Nu synchroniseren** | Controleert meteen de opgeslagen bron. De app probeert ook bij uitgeschakelde automatische synchronisatie de reeks over te dragen als de tv al in Art Mode staat. |
+| **Nu tonen op tv** | Probeert de huidige reeks te tonen vanaf de eerste collage. Kan de tv wekken en een uitzending onderbreken. |
+| **Nieuwe reeks na (uur)** | Bepaalt wanneer de NAS nieuwe collages maakt. Een wijziging in het album kan dit vervroegen. |
+| **Wisseltijd op de tv** | Bepaalt hoelang één dia op de tv blijft staan. Kies de tijd in Art Mode en klik op **Toepassen**. |
+
+**Visite** toont 1–60 gekozen beelden als losse dia’s of collages tot je de normale reeks hervat. Vink “Maak collages van mijn selectie” aan en kies een maximum voor visite. Elke gekozen foto komt één keer aan bod. Ook na een herstart blijft de selectie actief. Hervatten maakt een nieuwe reeks met je gewone instellingen.
+
+### Gedeeld album voor visite
+
+Kies Visite → Fotobron voor visite → Gedeeld iCloud-album. Plak de openbare albumlink en kies eventueel collages. Album tonen gebruikt maximaal 60 unieke foto's, met de recentste bekende opnamedatums eerst. De app controleert elk kwartier op wijzigingen, of meteen via Nu synchroniseren. Via Zelf foto’s kiezen kun je daarna een vaste selectie uit dit album tonen. Normale reeks hervatten wist bij succes de tijdelijke sleutel in data/guest-album.key. Standaard worden beheerde visitedownloads dan ook opgeruimd. Stop openbaar delen apart bij Apple. Iedereen met de link kan het album bekijken.
 
 ## 2. Samsung The Frame rechtstreeks koppelen
 
@@ -96,6 +108,15 @@ De standaard is 16 collages per etmaal met 2–6 foto's. Kies tot 60 collages en
 De app probeert foto's van verschillende datums te combineren als een datum bekend is en beperkt uitsnijden met passende vakken. Bij grote afwijkingen blijven randen vrij. Kies ‘zonder bijsnijden’ voor volledige beelden. Geen gezichtsherkenning. Uitvoer is 3840 × 2160 JPEG.
 
 Seizoen verandert de basiskleur per kwartaal vanaf december, maart, juni en september.
+
+## Problemen oplossen
+
+| Probleem | Controle |
+| --- | --- |
+| Tv zoeken levert niets op | Zet de tv aan en vul het lokale IPv4-adres handmatig in. SSDP bereikt de container niet op elk netwerk. |
+| Status blijft onbekend | Controleer de toestemming op de tv en gebruik **Verbinding testen**. Zonder bevestigde Art Mode stuurt de automatische synchronisatie geen foto's. |
+| De vorige reeks blijft staan | Controleer de bron, vrije ruimte en het totaalbudget. Probeer de openbare albumlink in een privévenster zonder Apple-login. |
+| De tv toont ook andere foto’s | De Samsung-diashow gebruikt de collectie Mijn foto's. De app laat handmatig toegevoegde foto's en niet-geverifieerde uploads staan. |
 
 ## Controle
 
@@ -123,7 +144,7 @@ docker compose logs --tail 50
 ```
 
 4. Open `http://NAS-IP:8787`, sign in as **frame** and choose NL or EN. HTTP Basic does not encrypt credentials or photos. Use a private trusted network, preferably behind an HTTPS reverse proxy. Do not forward the port to the internet. Keep .env, data and photos private.
-5. Paste the public shared album link in the web interface. Saving regenerates the slides immediately. Check a 3840 × 2160 JPEG in output before connecting the TV. The preview shows generated files, not TV status. Health checks verify the local server and worker. If startup fails, check credentials, directory permissions and port 8787.
+5. Paste the public shared album link, or choose the local NAS folder and place images in `photos`. Saving regenerates the slides immediately. Check a 3840 × 2160 JPEG in output before connecting the TV. The preview shows generated slides. Check the TV status under **My TV**. Health checks verify the local server and worker. If startup fails, check credentials, directory permissions and port 8787.
 
 ### Storage
 
@@ -132,6 +153,12 @@ Storage reports data and output files. The app checks a 2,000 MB total budget, a
 ### Immediate controls
 
 Sync now checks the saved source immediately. Guest mode keeps 1–60 selected photos as individual slides or variable-size collages until you resume normal generation.
+
+The source check runs roughly every 15 minutes. The generation interval controls when to make a new set, while the slide interval controls playback on the TV. Apply it in Art Mode. Manual sync can transfer the current set in Art Mode even with automatic sync disabled.
+
+### Shared guest album
+
+Choose Guests → Shared iCloud album and paste the public album URL. Show album uses up to 60 unique photos, newest known dates first. Sync now refreshes immediately. Successful resume removes the guest key and clears managed guest downloads by default. Disable public sharing separately at Apple. Anyone with the link can view the album.
 
 ### Pair Samsung The Frame directly
 
@@ -147,16 +174,14 @@ The first import may take time. The app polls every 15 minutes. An empty or unre
 
 ### Selection and privacy
 
-Defaults are 16 slides every 24 hours, with 2–6 photos per collage. Choose a maximum of 5 for 2–5 photos, 2 for 1–2, or 1 for single photos. The highest previously selected number becomes the maximum. Set 1–60 slides and 1–168 hours. Source changes can trigger a new set every 15 minutes. Seasonal selection prefers the current northern meteorological season across years, starting in December, March, June and September. Capture dates come from EXIF, filenames or EXIF modification dates. The app favours unused or least recently selected photos, mixes dates where possible and fills gaps from nearby months, undated images and other seasons. The final slide can be smaller. Disable this option to rotate through all images. The end of a cycle may be filled from the next cycle. History tracks generation, not screen time. Different encodings may duplicate a photo. Full-image mode avoids cropping. No face recognition is used.
+Defaults are 16 slides every 24 hours, with 2–6 photos per collage. Choose a maximum of 5 for 2–5 photos, 2 for 1–2, or 1 for single photos. The highest previously selected number becomes the maximum. Set 1–60 slides and 1–168 hours. Source changes can trigger a new set every 15 minutes. Seasonal selection prefers the current northern meteorological season across years, starting in December, March, June and September. Dates come from EXIF or filenames for local photos and from album metadata for iCloud. The app favours unused or least recently selected photos, mixes dates where possible and fills gaps from nearby months, undated images and other seasons. The final slide can be smaller. Disable this option to rotate through all images. The end of a cycle may be filled from the next cycle. History tracks generation, not screen time. Different encodings may duplicate a photo. Full-image mode avoids cropping. No face recognition is used.
 
 Seasonal colours are independent.
+
+### Troubleshooting
+
+If discovery fails, enter the TV’s private IPv4 address and test the connection. When the status is unknown, check the TV permission prompt. Automatic transfer waits for confirmed Art Mode. If the previous slides remain, check the source, available space and storage budget. Verify the public album link in a private browser window without signing in.
 
 ### Updates and rollback
 
 Stop the service and make a verified backup of the entire project. Replace only source files. Keep .env, photos, data, output, existing mounts. Rebuild with the commands above. If necessary stop the new service, restore the previous source and matching saved data, then rebuild. See [testing](TESTING.md#english).
-
-### Gedeeld album voor visite / Shared guest album
-
-Kies Visite → Fotobron voor visite → Gedeeld iCloud-album. Plak de openbare albumlink en kies eventueel collages. Album tonen gebruikt maximaal 60 unieke foto's, met de recentste bekende opnamedatums eerst. De app controleert elk kwartier op wijzigingen, of meteen via Nu synchroniseren. Via Zelf foto’s kiezen kun je daarna een vaste selectie uit dit album tonen. Normale reeks hervatten wist bij succes de tijdelijke sleutel in data/guest-album.key. Standaard worden beheerde visitedownloads dan ook opgeruimd. Stop openbaar delen apart bij Apple. Iedereen met de link kan het album bekijken.
-
-Choose Guests → Shared iCloud album and paste the public album URL. Show album uses up to 60 unique photos, newest known dates first. Sync now refreshes immediately. Successful resume removes the guest key and clears managed guest downloads by default. Disable public sharing separately at Apple. Anyone with the link can view the album.
