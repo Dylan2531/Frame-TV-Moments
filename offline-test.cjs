@@ -1,0 +1,45 @@
+// Test zonder verbinding / Test while offline
+const {chromium}=require('playwright')
+const {pathToFileURL}=require('node:url')
+const assert=require('node:assert/strict')
+;(async()=>{
+ const browser=await chromium.launch()
+ try{
+  for(const width of [390,1280]){
+   const page=await browser.newPage({locale:'nl-NL',viewport:{width,height:840},offline:true})
+   const errors=[]
+   page.on('pageerror',err=>errors.push(err.message))
+   page.on('request',req=>{if(/^https?:/.test(req.url()))errors.push(req.url())})
+   await page.goto(pathToFileURL('.test/FrameTV-Test.html').href)
+   await page.waitForSelector('#hero img')
+   assert.match(await page.innerText('#info'),/^24 /)
+   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+   await page.screenshot({path:'screen-offline-'+width+'.png',fullPage:true})
+   await page.click('#play')
+   assert.match(await page.innerText('#caption'),/^2 /)
+   await page.click('#play')
+   await page.selectOption('#album','Studio')
+   await page.selectOption('#style','Salie')
+   await page.fill('#amount','2')
+   await page.click('#make')
+   await page.waitForSelector('#saveResult:not(:empty)')
+   assert.equal(await page.locator('#strip button').count(),2)
+   await page.reload()
+   await page.waitForSelector('#hero img')
+   assert.equal(await page.inputValue('#style'),'Salie')
+   const download=page.waitForEvent('download')
+   await page.click('#export')
+   const file=await download
+   await file.saveAs('sample.jpg')
+   await page.setInputFiles('#files','sample.jpg')
+   await page.waitForFunction(()=>document.querySelector('#info').textContent.startsWith('1 '))
+   assert(await page.locator('nav').isHidden())
+   await page.selectOption('#lang','en')
+   assert.equal(await page.innerText('#reset'),'Reset')
+   await page.click('#reset')
+   await page.waitForFunction(()=>document.querySelector('#info').textContent.startsWith('24 '))
+   assert.deepEqual(errors,[])
+   await page.close()
+  }
+ }finally{await browser.close()}
+})().catch(err=>{console.error(err);process.exitCode=1})
