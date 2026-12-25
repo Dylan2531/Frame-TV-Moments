@@ -1,9 +1,10 @@
 """Abstracte testbeelden / Abstract test images."""
+import os
 from pathlib import Path
 from PIL import Image, ImageDraw
 
 for i in range(24):
-    path = Path('/demo') / ('Studio' if i < 12 else 'Horizon') / f'2025-{i%12+1:02}-15.jpg'
+    path = Path(os.getenv('DEMO_DIR','/demo')) / ('Studio' if i < 12 else 'Horizon') / f'2025-{i%12+1:02}-15.jpg'
     if path.exists():
         continue
     path.parent.mkdir(exist_ok=True)

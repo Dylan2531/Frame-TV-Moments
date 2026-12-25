@@ -35,3 +35,13 @@ Run `bash Mac/Test.command` from the repository root. Check that you are using p
 On macOS, GitHub checks launcher syntax, builds the Photos helper and verifies the local signature. OrbStack itself requires a separate test on your Mac.
 
 GitHub tests the Linux Docker build, authentication, sample slides and Chromium at widths of 320, 390, 1280 and 1366 pixels. Screenshots are retained for five days in the workflow. Verify actual Mac, NAS, iCloud and TV behaviour separately. Never use private photos in CI.
+
+## Offline testen / Offline testing
+
+**NL** Gebruik Python met Pillow en voer `python3 -B offline.py` uit in de projectmap. Open `.test/FrameTV-Test.html` in je browser. Of download het uitgepakte HTML-bestand uit het FrameTV-Test-artifact van een geslaagde GitHub Actions-run. De demo werkt zonder server. Kies maximaal 24 JPEG-, PNG- of WebP-bestanden. De browser verwerkt de beelden op deze pagina. Alleen testinstellingen worden lokaal bewaard als de browser dat toestaat. Herstellen keert terug naar de 24 voorbeelden. De diashow wisselt om de vier seconden. De export is een 4K-JPEG.
+
+De demo gebruikt de echte webinterface en indelingen. De browser benadert de fotoselectie en gebruikt bij eigen beelden de wijzigingsmaand. Importeer eerst en wijzig daarna de instellingen. De demo test geen server, EXIF-selectie, planning, weer, iCloud, NAS of tv. Gebruik de volledige Docker-test voor de server.
+
+**EN** With Python and Pillow installed, run `python3 -B offline.py` in the project directory and open `.test/FrameTV-Test.html` in your browser. Alternatively extract the FrameTV-Test artifact from a successful GitHub Actions run. No server is required. Select up to 24 JPEG, PNG or WebP images. Photos stay on this page. Only test settings persist locally if browser storage is available. Reset restores the 24 samples. The slideshow advances every four seconds. Export produces a 4K JPEG.
+
+The demo reuses the actual UI and layouts. Browser selection approximates the server and uses the modification month for local images. Import first, then edit settings. This does not test the server, EXIF selection, scheduling, weather, iCloud, NAS or TV. Run the Docker test for server coverage.
