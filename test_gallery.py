@@ -55,7 +55,7 @@ def request(path,auth=True,post=None):
     s.App(sock,('127.0.0.1',1),None)
     return sock.out.getvalue()
 assert b'401 Unauthorized' in request('/',False)
-assert b'SeasonFrame' in request('/')
+assert b'Frame TV Moments' in request('/')
 assert b'200 OK' in request('/state')
 assert b'image/jpeg' in request('/frame-001.jpg')
 assert b'404 Not Found' in request('/../server.py')

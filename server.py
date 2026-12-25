@@ -97,7 +97,7 @@ class App(BaseHTTPRequestHandler):
     def log_message(self,*a):pass
     def respond(self,body=b'',kind='text/plain',code=200):
         self.send_response(code)
-        if code==401:self.send_header('WWW-Authenticate','Basic realm="Frame Gallery"')
+        if code==401:self.send_header('WWW-Authenticate','Basic realm="Frame TV Moments"')
         self.send_header('Content-Type',kind)
         self.send_header('Cache-Control','no-store')
         self.send_header('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")

@@ -1,10 +1,10 @@
-# SeasonFrame • zelf hosten op UGREEN
+# Frame TV Moments • zelf hosten op UGREEN
 
 Maak eerst een test met 8–12 foto's, waarvan enkele staand. Je kunt de webpagina en de uitvoer bekijken voordat je Home Assistant koppelt. De TV blijft je eigen wisseltijd gebruiken.
 
 ## Nieuw in 1.1
 
-Bij een update blijven de projectmap FrameGallery en de bestaande volumes gelijk. Stop de container, vervang alleen de bronbestanden en bouw opnieuw met docker compose up -d --build. Bewaar je eigen .env, photos, data en output. Er is geen externe hosting nodig.
+Behoud bij een update de bestaande projectmap, volumes en Home Assistant-paden. De voorbeeldpaden hieronder gelden voor nieuwe installaties. Stop de container, vervang alleen de bronbestanden en bouw opnieuw met docker compose up -d --build. Bewaar je eigen .env, photos, data en output. Er is geen externe hosting nodig.
 
 ### Rechtstreeks vanaf een openbaar iCloud-album
 Maak in Apple Foto’s een apart gedeeld album, bijvoorbeeld Frame TV. Schakel in de albumdetails de openbare website in of kies de openbare weblink die zonder Apple-login in een privévenster te bekijken is. Een privé-uitnodiging of tijdelijke link naar losse foto's is hiervoor ongeschikt. Iedereen met de openbare link kan meekijken. Plak de link uitsluitend in de eigen beveiligde beheeromgeving. Gebruik bij voorkeur HTTPS via je eigen reverse proxy, want de ingebouwde HTTP-server versleutelt het verkeer niet.
@@ -20,7 +20,7 @@ Binnen een reeks krijgt iedere foto maximaal één plek. Eerst komen passende ma
 
 ## 1. NAS
 
-1. Pak de projectmap uit, bijvoorbeeld in /volume1/docker/FrameGallery. Gebruik nieuwe, lege mappen data en output. Zet foto's in photos, eventueel per album in een submap. De app leest alle onderliggende mappen. Identieke bestanden tellen maar één keer. Gebruik alleen vertrouwde foto's.
+1. Pak de projectmap uit, bijvoorbeeld in /volume1/docker/Frame-TV-Moments. Gebruik nieuwe, lege mappen data en output. Zet foto's in photos, eventueel per album in een submap. De app leest alle onderliggende mappen. Identieke bestanden tellen maar één keer. Gebruik alleen vertrouwde foto's.
 2. Kopieer .env.example naar .env naast compose.yaml. Op macOS toont Cmd+Shift+punt verborgen bestanden. Vul het lokale IPv4-adres van de NAS in, niet dat van de tv. Kies een uniek willekeurig wachtwoord van 20 of meer letters en cijfers. PUID en PGID zijn de numerieke gebruiker en groep voor dit project (via SSH met id te achterhalen). Geef deze account leesrechten op photos en lees- en schrijfrechten op data en output. Laat de Home Assistant-gebruiker output lezen.
 3. Open Docker → Project op de NAS. Kies de uitgepakte map als projectpad en gebruik de bestaande compose.yaml inclusief .env en Dockerfile. Als de interface geen lokale builds ondersteunt, gebruik dan via SSH in die map:
    
@@ -35,11 +35,11 @@ Binnen een reeks krijgt iedere foto maximaal één plek. Eerst komen passende ma
 
 Maak eerst een kopie van je huidige Home Assistant Compose-configuratie. Voeg aan de bestaande volumes van de Home Assistant-service één regel toe, met het werkelijke NAS-pad:
 
-    - /volume1/docker/FrameGallery/output:/media/frame-gallery:ro
+    - /volume1/docker/Frame-TV-Moments/output:/media/frame-tv-moments:ro
 
 Behoud alle bestaande volumes, met name /config. Laat Docker het Home Assistant-project met die wijziging opnieuw aanmaken. In Home Assistant ga je naar Instellingen → Apparaten en diensten → SamsungTV Smart and Art Mode → configureren bij The Frame Keuken → geavanceerde opties → Folder Sync. Gebruik:
 
-- Folder = /media/frame-gallery
+- Folder = /media/frame-tv-moments
 - What to delete = synced. Gebruik nooit all voor deze opzet, want daarmee kun je privéfoto’s op de tv kwijtraken.
 - Matte = none. De rand zit al in de collage.
 - Slideshow = 3min en Shuffle aan, of keep voor je werkende instelling.

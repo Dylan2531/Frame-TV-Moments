@@ -18,7 +18,7 @@ def fetch(url,body=None):
     u=urlsplit(url)
     if u.scheme!='https' or not re.fullmatch(r'(?:[a-zA-Z0-9-]+\.)+(?:icloud\.com|icloud-content\.com|apple\.com)(?::443)?',u.netloc):
         raise ValueError('host')
-    headers={'User-Agent':'Mozilla/5.0 SeasonFrame/1.1'}
+    headers={'User-Agent':'Mozilla/5.0 Frame-TV-Moments/1.1'}
     if body is not None:
         headers.update({'Content-Type':'application/json'})
         if '/database/' in url:
