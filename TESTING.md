@@ -14,6 +14,19 @@ Voer `bash Mac/Test.command` uit vanuit de hoofdmap. Controleer dat je op poort 
 | Open de iCloud-keuze zonder link | Een nieuwe koppeling vereist een link |
 | Stop en herstart | Dezelfde instellingen, beelden en hetzelfde testwachtwoord |
 
+### Handmatige controles
+
+Gebruik alleen testbeelden. De mappen van OrbStack zijn gescheiden van de NAS, maar een gekoppelde tv kan wel echte opdrachten ontvangen.
+
+| Test | Verwacht resultaat |
+| --- | --- |
+| Kies 11 beelden in Visite, zet collages aan met maximaal 5 en herlaad | Alle 11 gekozen beelden komen één keer voor. De visitestand blijft actief. |
+| Hervat de normale reeks | De app gebruikt weer de oorspronkelijke bron en instellingen. |
+| Wijzig de bewaartermijn, sla op en herlaad | De nieuwe waarde blijft bewaard. Zet daarna de oude waarde terug. |
+| Maak de cache leeg in een aparte testinstallatie | Alleen gecontroleerde downloads verdwijnen. Originele foto's en de huidige collages blijven staan. |
+| Gebruik een openbaar visitealbum en hervat daarna | De tijdelijke link verdwijnt bij succesvol hervatten. De normale albumlink blijft bewaard. |
+
+Test op een echte tv eerst met **Nu synchroniseren** terwijl de tv uitstaat, tijdens tv-kijken en in Art Mode. Alleen in Art Mode mag overdracht plaatsvinden. Test **Nu tonen op tv** afzonderlijk als je de tv bewust wilt wekken. Controleer daarna of een handmatig toegevoegde foto nog aanwezig is.
 
 De GitHub-test controleert de Docker-build op Linux, aanmelding, de voorbeeldreeks en Chromium op breedtes van 320, 390, 1280 en 1366 pixels. De schermafbeeldingen staan vijf dagen bij de workflow. Controleer een echte Mac, NAS, iCloud-link en tv afzonderlijk. Gebruik geen privéfoto's in CI.
 
@@ -31,6 +44,11 @@ Run `bash Mac/Test.command` from the repository root. Check that you are using p
 | Select iCloud without a link | A new connection requires a link |
 | Stop and restart | Settings, images and test password persist |
 
+### Manual checks
+
+Use test images only. OrbStack isolates files, but a paired TV receives real commands. Choose 11 guest photos, enable collages with a maximum of 5 and reload. Confirm that each photo appears once and guest mode persists. Resume the normal set and check the original source. Repeat with a temporary public album. Verify that resuming removes its link.
+
+Change retention, save, reload and restore the old value. In a separate test installation, clear the cache and check that original photos and current slides remain. Test **Sync now** with the TV off, during normal viewing and in Art Mode. Only Art Mode should allow transfer. Test **Show on TV now** separately when waking the TV is intended. Check that personal photos remain.
 
 GitHub tests the Linux Docker build, authentication, sample slides and Chromium at widths of 320, 390, 1280 and 1366 pixels. Screenshots are retained for five days in the workflow. Verify actual Mac, NAS, iCloud and TV behaviour separately. Never use private photos in CI.
 

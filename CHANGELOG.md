@@ -2,15 +2,31 @@
 
 ## 1.2 · develop
 
+### Zelfstandige NAS-versie
+
+- De NAS maakt en synchroniseert collages zonder Mac-fotohulp of Home Assistant. De eigen Samsung-koppeling ondersteunt één tv, statuscontrole, wisseltijd en Wake-on-LAN via **Nu tonen op tv**.
+- De visitestand ondersteunt een handmatige selectie en een apart iCloud-album. Kies losse dia’s of collages met een variabel aantal foto’s.
+- Opslagbeheer toont het ruimtegebruik, bewaakt limieten en ruimt gecontroleerde downloads op. De fotomap blijft alleen-lezen.
+- De externe weerfunctie is verwijderd. De Linux-container scheidt de beeldverwerking van de netwerktoegang. Alleen de iCloud-functies vereisen internet tijdens gebruik.
+- Met `python3 package_nas.py` maak je een NAS-pakket. De offline demo ondersteunt 4K-JPEG-export.
+
+### Standalone NAS version
+
+- The NAS generates and syncs slides without a Mac helper or Home Assistant. The local Samsung client supports one TV, status checks, slide timing and Wake-on-LAN via **Show on TV now**.
+- Guest mode accepts selected photos or a separate iCloud album. Choose individual slides or variable-size collages.
+- Storage controls report usage, enforce budgets and clean up verified downloads. The source folder stays read-only.
+- Removed the external weather feature. The Linux container separates image processing from network access. Only iCloud features require internet at runtime.
+- Run `python3 package_nas.py` to build the NAS archive. The offline demo supports 4K JPEG export.
+
+### Webinterface en tests / Web interface and tests
+
 - Afzonderlijke OrbStack-omgeving met 24 testbeelden en opstartcontrole. / Isolated OrbStack environment with 24 sample images and startup checks.
 - Opslaan stuurt nu de seizoensvoorkeur mee. / Saving now includes the seasonal preference.
 - Nieuwe NAS-installaties starten met rechtstreeks gedeelde iCloud-albums. / New NAS deployments default to direct shared iCloud albums.
 - Mobiele instellingen, toetsenbordnavigatie en voortgang bij opslaan. / Mobile settings, keyboard navigation and save progress.
 - Installatie- en browsertests bij pushes naar develop. / Installation and browser tests on pushes to develop.
-
 - Wisselen van taal behoudt invoer. De albumkeuze blijft stabiel tijdens automatische controles. / Switching languages preserves drafts. Album controls remain stable while polling.
 - De Mac-test gebruikt de lokale gebruikersrechten en wacht op Docker. / The Mac test runs with local user permissions and waits for Docker.
-
 - Na opslaan verschijnt op mobiel direct de voorvertoning. / Mobile returns to the preview after saving.
 
 ## 1.1

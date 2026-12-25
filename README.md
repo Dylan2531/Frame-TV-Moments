@@ -6,13 +6,27 @@ Maak 4K-collages voor Samsung The Frame met foto's van je NAS of een gedeeld iCl
 
 **[Opslagbeheer](INSTALL.md#opslagbeheer)** geeft inzicht in het ruimtegebruik en de instelbare cachelimieten. De bronmap blijft alleen-lezen.
 
+### Kies je installatie
+
+| Doel | Startpunt | Wat je nodig hebt |
+| --- | --- | --- |
+| Dagelijks gebruik | [Installeren op de NAS](INSTALL.md#1-nas) | Docker Compose, een fotomap of een openbaar gedeeld iCloud-album |
+| Volledige app testen | [OrbStack-test](TESTING.md#nederlands) | Mac met OrbStack, 24 meegeleverde testbeelden |
+| Alleen collages proberen | [Offline demo](TESTING.md#offline-testen--offline-testing) | Een browser en het uitgepakte HTML-bestand |
+
+Je kunt de app zonder Mac of Home Assistant op je NAS draaien. **Nu synchroniseren** controleert de bron direct en werkt een gekoppelde tv alleen bij in Art Mode. Alleen **Nu tonen op tv** mag de tv wekken of het kijken onderbreken. [Lees hoe je de tv koppelt](INSTALL.md#2-samsung-the-frame-rechtstreeks-koppelen).
+
+Met **Visite** kies je maximaal 60 foto's of een tijdelijk iCloud-album. Toon losse beelden of laat de app het aantal foto's per collage variëren tot het gekozen maximum. **Normale reeks hervatten** gebruikt weer je eigen instellingen.
+
 ### Lokaal netwerk
 
 De webapp, beeldverwerking en tv-bediening draaien lokaal. Alleen voor iCloud-albums gebruikt de draaiende applicatie internet. De [installatiehandleiding](INSTALL.md#netwerk-en-afscherming) beschrijft de toegestane verbindingen en de eisen aan de Linux-container.
 
 ### Zelfstandig op de NAS
 
-Volg de [NAS-installatie](INSTALL.md#1-nas). Maak een gedeeld iCloud-album met een openbare link. Plak de link eenmalig in de webapp en kies **Opslaan en reeks maken**. De NAS controleert het album elk kwartier, ook als je Mac uitstaat. Iedereen met de link kan het album bekijken. De NAS synchroniseert zelf met de gekoppelde tv in Art Mode.
+Gebruik de uitgepakte develop-ZIP of maak vanuit de projectmap met `python3 package_nas.py` een apart pakket. `Frame-TV-Moments-NAS.zip` bevat de installatiebestanden en lege gegevensmappen. Het bevat geen eigen foto's, wachtwoorden of OrbStack-script.
+
+Volg de [NAS-installatie](INSTALL.md#1-nas). Voor een lokale bron kies je **Map op de NAS**. Liever iCloud? Maak een gedeeld iCloud-album met een openbare link. Plak de link eenmalig in de webapp en kies **Opslaan en reeks maken**. De NAS controleert het album elk kwartier, ook als je Mac uitstaat. Iedereen met de link kan het album bekijken. De NAS synchroniseert zelf met de gekoppelde tv in Art Mode.
 
 ### Optioneel testen met OrbStack
 
@@ -36,6 +50,10 @@ Create 4K collages for Samsung The Frame from NAS photos or a shared iCloud albu
 ### Standalone NAS
 
 Follow the [NAS setup](INSTALL.md#nas-installation). Paste the public shared iCloud album link in the web app. The NAS checks for changes every 15 minutes without a Mac. Anyone with the link can view the album.
+
+For a local library, choose the NAS folder instead. Run `python3 package_nas.py` in the repository to build `Frame-TV-Moments-NAS.zip` with empty data folders. Use the full repository for OrbStack or the [offline demo](TESTING.md#offline-testen--offline-testing).
+
+[Pair a single Frame](INSTALL.md#pair-samsung-the-frame-directly) over your LAN. **Sync now** checks the source and transfers slides only in Art Mode. Only **Show on TV now** may wake the TV. Guest mode supports up to 60 selected photos or a temporary iCloud album. [Storage](INSTALL.md#storage) controls cache size and retention. The running app uses internet for iCloud only. See [runtime networking](INSTALL.md#runtime-networking) for build requirements and limitations.
 
 ### Optional OrbStack test
 
@@ -66,4 +84,6 @@ The script builds the app, creates 24 sample images and checks authentication an
 | storage.py | Opslagbudget en gecontroleerd opruimen | Storage budget and managed cleanup |
 | gallery.py, icloud.py | Selectie, collages en albumimport | Selection, rendering and album imports |
 | test_gallery.py, ui-test.cjs, .github/workflows/test.yml | Automatische controles | Automated checks |
+| package_nas.py | NAS-installatiepakket maken | Build the NAS archive |
+| offline.py, offline.js, offline-test.cjs | Zelfstandige demo en browsertest | Offline demo and browser test |
 | .gitignore | Houdt privébestanden buiten Git | Excludes private files from Git |
