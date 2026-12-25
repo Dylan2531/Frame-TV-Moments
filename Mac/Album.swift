@@ -4,14 +4,18 @@ import AppKit
 import CryptoKit
 import ImageIO
 
+func tr(_ nl:String,_ en:String) -> String {
+    (Locale.preferredLanguages.first ?? "en").hasPrefix("nl") ? nl : en
+}
+
 func syncAlbum(_ name:String,_ folder:URL) throws -> String {
-    guard FileManager.default.fileExists(atPath: folder.path) else {return "Verbind de fotomap op de NAS opnieuw."}
+    guard FileManager.default.fileExists(atPath: folder.path) else {return tr("Verbind de fotomap op de NAS opnieuw.","Reconnect the NAS photo folder.")}
     let albums = PHAssetCollection.fetchAssetCollections(with: .album, subtype: .any, options:nil)
     var matches = [PHAssetCollection]()
     albums.enumerateObjects { album,_,_ in
         if album.localizedTitle == name { matches.append(album) }
     }
-    guard matches.count == 1 else {return "Geen uniek album met deze naam. Controleer Foto’s en Gedeelde albums."}
+    guard matches.count == 1 else {return tr("Geen uniek album met deze naam. Controleer Foto’s en Gedeelde albums.","No unique album found. Check Photos and Shared Albums.")}
     let items = PHAsset.fetchAssets(in:matches[0],options:nil)
     let options = PHImageRequestOptions()
     options.isNetworkAccessAllowed = true
@@ -35,7 +39,7 @@ func syncAlbum(_ name:String,_ folder:URL) throws -> String {
             if ok {added+=1} else {failed+=1}
         }
     }
-    return "\(added) nieuw · \(failed) mislukt · volgende controle over 15 min."
+    return tr("\(added) nieuw · \(failed) mislukt · volgende controle over 15 min.","\(added) new · \(failed) failed · next check in 15 min.")
 }
 class Bridge:NSObject,NSApplicationDelegate {
     var status:NSStatusItem!
@@ -44,13 +48,13 @@ class Bridge:NSObject,NSApplicationDelegate {
         status=NSStatusBar.system.statusItem(withLength:NSStatusItem.variableLength)
         status.button?.title="Frame"
         let menu=NSMenu()
-        menu.addItem(withTitle:"Album kiezen…",action:#selector(configure),keyEquivalent:"").target=self
-        menu.addItem(withTitle:"Nu bijwerken",action:#selector(run),keyEquivalent:"").target=self
-        menu.addItem(withTitle:"Stop",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
+        menu.addItem(withTitle:tr("Album kiezen…","Choose album…"),action:#selector(configure),keyEquivalent:"").target=self
+        menu.addItem(withTitle:tr("Nu bijwerken","Update now"),action:#selector(run),keyEquivalent:"").target=self
+        menu.addItem(withTitle:tr("Stop","Quit"),action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
         status.menu=menu
         PHPhotoLibrary.requestAuthorization(for:.readWrite){ permission in
             DispatchQueue.main.async {
-                guard permission == .authorized else {self.message("Geef toegang tot Foto’s in Systeeminstellingen en herstart.");return}
+                guard permission == .authorized else {self.message(tr("Geef toegang tot Foto’s in Systeeminstellingen en herstart.","Allow Photos access in System Settings and restart."));return}
                 if UserDefaults.standard.string(forKey:"album")==nil {self.configure()} else {self.run()}
                 Timer.scheduledTimer(withTimeInterval:900,repeats:true){_ in self.run()}
             }
@@ -60,11 +64,11 @@ class Bridge:NSObject,NSApplicationDelegate {
     @objc func configure(){
         NSApp.activate(ignoringOtherApps:true)
         let box=NSAlert()
-        box.messageText="Welk album wil je naar de NAS kopiëren?"
+        box.messageText=tr("Welk album wil je naar de NAS kopiëren?","Which album should be copied to the NAS?")
         let field=NSTextField(string:UserDefaults.standard.string(forKey:"album") ?? "The Frame")
         field.frame=NSRect(x:0,y:0,width:300,height:24)
         box.accessoryView=field
-        box.addButton(withTitle:"Kies doelmap…");box.addButton(withTitle:"Annuleer")
+        box.addButton(withTitle:tr("Kies doelmap…","Select folder…"));box.addButton(withTitle:tr("Annuleer","Cancel"))
         guard box.runModal() == .alertFirstButtonReturn else {return}
         let panel=NSOpenPanel()
         panel.canChooseDirectories=true;panel.canChooseFiles=false
@@ -77,7 +81,7 @@ class Bridge:NSObject,NSApplicationDelegate {
         guard !busy,let name=UserDefaults.standard.string(forKey:"album"),let path=UserDefaults.standard.string(forKey:"folder") else {return}
         busy=true;status.button?.title="Frame …"
         DispatchQueue.global(qos:.utility).async {
-            let result=(try? syncAlbum(name,URL(fileURLWithPath:path))) ?? "Kopiëren mislukt"
+            let result=(try? syncAlbum(name,URL(fileURLWithPath:path))) ?? tr("Kopiëren mislukt","Copy failed")
             DispatchQueue.main.async {self.busy=false;self.message(result)}
         }
     }

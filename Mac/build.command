@@ -9,7 +9,7 @@ cat > "$dir/Info.plist" <<'PLIST'
 <key>CFBundleIdentifier</key><string>nl.local.framegallery.album</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSUIElement</key><true/>
-<key>NSPhotoLibraryUsageDescription</key><string>Kopieert foto's uit je gekozen album naar de gekozen map op je NAS.</string>
+<key>NSPhotoLibraryUsageDescription</key><string>Kopieert foto's uit je gekozen album naar de gekozen map op je NAS. / Copies photos from your selected album to your NAS folder.</string>
 </dict></plist>
 PLIST
 swiftc -swift-version 5 Album.swift -o "$dir/MacOS/FrameAlbum"

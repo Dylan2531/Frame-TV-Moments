@@ -1,0 +1,16 @@
+# Alleen testdata / Test data only
+services:
+  gallery:
+    build: .
+    environment:
+      FRAME_PASSWORD: "${TEST_PASSWORD:?Gebruik het testscript / Run the test script}"
+    ports: ["127.0.0.1:8788:8080"]
+    volumes:
+      - ./.test/photos:/app/photos:ro
+      - ./.test/data:/app/data
+      - ./.test/output:/app/output
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1536m
+    pids_limit: 64

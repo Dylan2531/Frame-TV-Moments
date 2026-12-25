@@ -1,0 +1,43 @@
+name: Installatie en bediening / Installation and UI
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      COMPOSE_FILE: compose.test.yaml
+    steps:
+      - uses: actions/checkout@v4
+      - name: Testomgeving bouwen / Build test environment
+        run: |
+          echo "TEST_PASSWORD=$(openssl rand -hex 18)" >> "$GITHUB_ENV"
+          mkdir -p .test/{photos,data,output}
+          sudo chown -R 1000:1000 .test
+          docker compose -f compose.yaml config --quiet
+        env:
+          NAS_IP: 127.0.0.1
+          FRAME_PASSWORD: temporary-config-validation
+      - name: Starten met testfoto's / Start with fixtures
+        run: |
+          docker compose build
+          docker compose run --rm --no-deps -T -v "$PWD/.test/photos:/demo" gallery python - < demo.py
+          docker compose up -d --wait --wait-timeout 120
+          docker compose exec -T gallery python - < check.py
+      - name: Mobiel en desktop / Mobile and desktop
+        run: |
+          npm install --no-save playwright@1.56.1
+          npx playwright install --with-deps chromium
+          node ui-test.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: voorbeeld-previews
+          path: screen-*.png
+          retention-days: 5
+      - if: always()
+        run: docker compose logs --tail 60

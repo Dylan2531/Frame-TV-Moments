@@ -19,7 +19,7 @@ while len(seen)<600:
     assert not set(seen).intersection(last['ids']) or len(seen)==599
     seen.extend(last['ids']);patterns.add(last['name'])
 assert len(set(seen))==600 and len(seen)-len(set(seen))<=1
-print('600 distinct images before reuse;',len(patterns),'layouts')
+print('600 unieke beelden / 600 distinct images before reuse;',len(patterns),'layouts')
 for n in range(1,7):
     for name,boxes in g.layouts(n):
         assert len(boxes)==n and abs(sum((r-x)*(b-y) for x,y,r,b in boxes)-1)<1e-6
@@ -38,7 +38,7 @@ s.refresh()
 assert len(list(g.OUT.glob('*.jpg')))==2
 with patch('urllib.request.urlopen',side_effect=TimeoutError()):
     assert 'onbereikbaar' in g.palette(dict(g.DEFAULT,weather=True))[1]
-print('4K, output rotation, caching, failed weather and empty directory OK')
+print('Beeld, rotatie en opslag OK / 4K, output rotation, caching, failed weather and empty directory OK')
 import io,json
 s.auth=b'Basic abc'
 class Socket:
@@ -61,7 +61,7 @@ assert b'image/jpeg' in request('/frame-001.jpg')
 assert b'404 Not Found' in request('/../server.py')
 assert b'400 Bad Request' in request('/make',post='{}')
 assert b'200 OK' in request('/make',post=json.dumps(g.DEFAULT))
-print('HTTP authentication, preview, settings and input checks OK')
+print('Aanmelding en invoer OK / HTTP authentication, preview, settings and input checks OK')
 import icloud
 from unittest.mock import Mock
 from io import BytesIO
@@ -98,4 +98,4 @@ with patch.object(icloud,'fetch',side_effect=pages):
     assert s.state['used']==1
 with patch.object(icloud,'fetch',side_effect=TimeoutError()):
     stamp=s.state['stamp'];s.refresh();assert stamp==s.state['stamp']
-print('season, fallback, cloud pagination, cache, legacy, credential redaction and errors OK')
+print('Seizoen en iCloud OK / season, fallback, cloud pagination, cache, legacy, credential redaction and errors OK')

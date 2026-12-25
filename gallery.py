@@ -37,7 +37,7 @@ def quarter(month):
     return month%12//3
 
 def season_order(photos,ages,month):
-    # Sort once per batch. Within the same season prefer the least recently shown.
+    # Sorteer op seizoen en laatste gebruik. / Sort once per batch. Within the same season prefer the least recently shown.
     def score(p):
         m=int(p['date'][5:7]) if p['date'] else None
         dist=min(abs(m-month),12-abs(m-month)) if m else 4
@@ -74,7 +74,7 @@ def scan(album,root=SRC):
     save(DATA/'cache-v2.json',new)
     return list(found.values()),sorted(albums),bad
 
-# Each column holds a stack of equally high photos. Also try horizontal bands.
+# Probeer kolommen en rijen. / Each column holds a stack of equally high photos. Also try horizontal bands.
 patterns={1:['1'],2:['11'],3:['12','21','111'],4:['22','13','31','121','211','112'],5:['23','32','122','212','221'],6:['222','33','132','231','213','312']}
 def layouts(n):
     for pat in patterns[n]:
@@ -100,7 +100,7 @@ def choose(pool,hist,cfg,last):
         n=min(n,len(queue))
         group=[]
         while len(group)<n:
-            # Never skip a seasonal photo in favour of another season for date diversity.
+            # Houd voorrang voor seizoensfoto’s. / Never skip a seasonal photo in favour of another season for date diversity.
             def same(p):
                 return p['date'] and quarter(int(p['date'][5:7]))==cfg['_quarter']
             days={p['date'] for p in group}
@@ -108,7 +108,7 @@ def choose(pool,hist,cfg,last):
             group.append(queue.pop(j))
         draw=[]
     else:
-        # Complete a round before drawing again.
+        # Maak de ronde af. / Complete a round before drawing again.
         fresh=[p for p in pool if p['id'] not in hist]
         if len(fresh)<n:
             if not fresh:hist.clear()
@@ -124,7 +124,7 @@ def choose(pool,hist,cfg,last):
         group.extend([p for p in options if p not in group][:n-len(group)])
         draw=list(group)
         if len(group)<min(sizes):
-            # Complete the last frame with distinct images from the next cycle.
+            # Vul aan uit de volgende ronde. / Complete the last frame with distinct images from the next cycle.
             extra=[p for p in pool if p not in group]
             random.shuffle(extra)
             extra.sort(key=lambda p:p['id'] in last.get('ids',[]))

@@ -1,13 +1,23 @@
 <!doctype html><html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Frame TV Moments</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f7f6f1;color:#213831;font:15px system-ui}header,section,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:12px}header{padding:21px 5%;border-bottom:1px solid #dedfd8}b{letter-spacing:-.7px;font-size:21px}b:before{content:'◫';font-size:26px;margin-right:10px}small,#info,#status,footer{font-size:13px;color:#586b63}main{display:grid;grid-template-columns:minmax(0,1fr) 326px;gap:5%;width:90%;max-width:1480px;margin:36px auto}article{min-width:0}h1,h2{font:normal clamp(32px,4vw,55px) Georgia;letter-spacing:-1.6px;margin:0 0 8px}h2{font-size:27px;letter-spacing:-.7px}button,input,select{font:inherit;color:inherit;accent-color:#265243}button,select,input[type=number]{background:white;border:1px solid #d6dbd6;border-radius:8px;padding:9px;cursor:pointer}button:hover{border-color:#23523f}nav button{font-size:21px;width:40px;padding:4px}figure{margin:26px 0 17px;background:#e6e5db;aspect-ratio:16/9;display:grid;place-items:center;box-shadow:0 15px 32px #4034221c;outline:6px solid #302c25;outline-offset:-1px;text-align:center}figure img{width:100%;display:block}figure p{padding:6%;line-height:1.6}.strip{display:flex;overflow:auto;gap:10px;padding:9px 3px}.strip button{padding:0;flex:none;overflow:hidden;border:0;border-radius:4px}.strip img{display:block;width:110px}.selected{outline:2px solid #295747;outline-offset:2px}aside{background:white;border:1px solid #e6e6de;padding:23px;border-radius:18px}label,.lbl{font-size:14px;display:block;margin:16px 0 7px}select{width:100%}input[type=number]{width:75px}input[type=checkbox]{vertical-align:middle;width:17px;height:17px;margin:0 6px 0 0}input[type=range]{width:100%}#counts label{margin:0}#counts input{position:absolute;opacity:0}#counts span{display:block;padding:9px 12px;border-radius:7px;cursor:pointer;background:#f3f4f1}#counts input:checked+span,#make{background:#234e42;color:white}#counts input:focus-visible+span{outline:2px solid orange}#make{width:100%;padding:14px;margin:20px 0 6px}#make:disabled{opacity:.5}footer{margin:22px 0;line-height:1.7}a{color:inherit}hr{border:0;border-top:1px solid #eee;margin:20px 0}#status{margin-top:14px} @media(max-width:850px){main{display:block;margin-top:24px}aside{margin:18px 0}header small{max-width:40%;text-align:right}}
+[hidden]{display:none!important}
+#lang{width:auto}#status{line-height:1.55;background:#e9efe8;border-radius:10px;padding:12px}
+#counts{gap:4px}#counts label{flex:1;text-align:center}#counts span{padding:12px 0}
+#counts input:checked+span{font-weight:bold;text-decoration:underline;text-underline-offset:4px}
+#jump{display:none}#error{color:#912828}#when{flex-shrink:0}
+nav button{min-height:44px;width:44px}button:disabled{cursor:default;opacity:.5}
+:focus-visible{outline:3px solid #bc6200;outline-offset:3px}
+@media(min-width:851px){article{position:sticky;top:18px;align-self:start}}
+@media(max-width:850px){#jump{display:inline}aside{padding:18px}footer{margin:12px 0}figure{margin-top:18px}input,select{font-size:16px}}
+@media(max-width:480px){header{padding:12px 5%}b{font-size:17px}b:before{display:none}h1{font-size:28px}#when{flex-shrink:1}nav{gap:5px}#info{line-height:1.5}}
 </style>
-<header><b>Frame TV Moments</b><small>The Frame</small></header>
-<main><article><section><div><h1>Je fotoreeks</h1><div id="info"></div></div><nav><button aria-label="Vorige" onclick="show(i-1)">‹</button><button aria-label="Volgende" onclick="show(i+1)">›</button></nav></section>
+<header><b>Frame TV Moments</b><div class="row"><a id="jump" href="#settings">Instellingen</a><select id="lang" aria-label="Taal / Language"><option value="nl">NL</option><option value="en">EN</option></select></div></header>
+<main><article><section><div><h1>Je fotoreeks</h1><div id="info"></div></div><nav hidden><button aria-label="Vorige" onclick="show(i-1)">‹</button><button aria-label="Volgende" onclick="show(i+1)">›</button></nav></section>
 <figure id="hero"><p>Je fotomap wordt gelezen…</p></figure><div class="row"><small id="caption"></small><small id="when"></small></div>
-<div class="strip" id="strip"></div><div role="status" id="status"></div>
+<div class="strip" id="strip"></div><div role="status" id="status" aria-live="polite"></div>
 <footer>Frame TV Moments controleert elk kwartier op nieuwe foto’s. De wisseltijd op je tv stel je in via Home Assistant.<br>Optionele weergegevens van <a href="https://open-meteo.com/" rel="noreferrer">Open-Meteo</a> voor Hellevoetsluis.</footer></article>
-<aside><h2>Samenstelling</h2><form id="form">
+<aside id="settings"><h2>Samenstelling</h2><form id="form"><fieldset id="fields" disabled style="margin:0;padding:0;border:0;min-width:0">
 <label for="source">Fotobron</label><select id="source" onchange="sourceUI()"><option value="nas">Map op de NAS</option><option value="icloud">Openbaar iCloud-album</option></select>
 <div id="local"><label for="album">Album op de NAS</label><select id="album"></select>
 <label id="unlink" hidden><input type="checkbox" id="forget">Opgeslagen iCloud-link wissen</label></div>
@@ -16,8 +26,8 @@
 <small id="cloudStatus"></small><p><small>Iedereen met de openbare link kan de foto’s bekijken. Gebruik een apart tv-album. Bestaande kopieën op de NAS blijven bewaard.</small></p></div>
 <label><input type="checkbox" id="seasonal">Foto’s uit dit seizoen eerst</label>
 <small>Op basis van de opnamedatum, uit alle jaren. Bij een tekort vullen we aan uit hetzelfde album.</small>
-<div class="lbl">Foto’s per collage</div><div class="row" id="counts"></div>
-<label for="style">Achtergrond</label><select id="style"><option>Linnen</option><option>Galerie</option><option>Wit</option><option>Salie</option><option>Klei</option><option>Mist</option></select>
+<div class="lbl" id="countLabel">Foto’s per collage</div><div class="row" id="counts" role="group" aria-labelledby="countLabel"></div>
+<label for="style">Achtergrond</label><select id="style"><option value="Linnen">Linnen</option><option value="Galerie">Galerie</option><option value="Wit">Wit</option><option value="Salie">Salie</option><option value="Klei">Klei</option><option value="Mist">Mist</option></select>
 <label class="row" for="gap">Tussenruimte <output id="px"></output></label><input id="gap" type="range" min="0" max="120" oninput="el('px').value=this.value+' px'">
 <label><input type="checkbox" id="fit">Toon foto’s zonder bijsnijden</label>
 <label><input type="checkbox" id="season">Kleur per seizoen</label>
@@ -25,68 +35,150 @@
 <small>Bij het maken van de reeks kan het weer de seizoenskleur vervangen.</small>
 <hr><label class="row">Maximaal aantal collages<input type="number" id="amount" min="1" max="60" required></label>
 <label class="row">Nieuwe reeks na (uur)<input type="number" id="hours" min="1" max="168" required></label>
-<button id="make" disabled>Opslaan en reeks maken</button><small id="error" role="alert"></small></form></aside></main>
+</fieldset><p><small>Opslaan vervangt de huidige reeks.</small></p><button id="make" disabled>Opslaan en reeks maken</button><small id="error" role="alert"></small></form></aside></main>
 <script>
 const el=id=>document.getElementById(id)
+const english={
+ "Vorige": "Previous",
+ "Volgende": "Next",
+ "Je fotoreeks": "Your slideshow",
+ "Je fotomap wordt gelezen…": "Reading your photos…",
+ "Frame TV Moments controleert elk kwartier op nieuwe foto’s. De wisseltijd op je tv stel je in via Home Assistant.": "Frame TV Moments checks for new photos every 15 minutes. Set the slide interval in Home Assistant.",
+ "Optionele weergegevens van": "Optional weather data from",
+ "voor Hellevoetsluis.": "for Hellevoetsluis.",
+ "Samenstelling": "Slideshow settings",
+ "Fotobron": "Photo source",
+ "Map op de NAS": "NAS folder",
+ "Openbaar iCloud-album": "Public iCloud album",
+ "Album op de NAS": "NAS album",
+ "Opgeslagen iCloud-link wissen": "Forget saved iCloud link",
+ "Openbare albumlink": "Public album link",
+ "Iedereen met de openbare link kan de foto’s bekijken. Gebruik een apart tv-album. Bestaande kopieën op de NAS blijven bewaard.": "Anyone with the public link can view these photos. Use a dedicated TV album. Existing copies stay on the NAS.",
+ "Foto’s uit dit seizoen eerst": "Prefer photos from this season",
+ "Op basis van de opnamedatum, uit alle jaren. Bij een tekort vullen we aan uit hetzelfde album.": "Uses capture dates across all years. Other photos from the album fill any gaps.",
+ "Foto’s per collage": "Photos per collage",
+ "Achtergrond": "Background",
+ "Linnen": "Linen",
+ "Galerie": "Gallery",
+ "Wit": "White",
+ "Salie": "Sage",
+ "Klei": "Clay",
+ "Mist": "Mist",
+ "Tussenruimte": "Spacing",
+ "Toon foto’s zonder bijsnijden": "Show full photos without cropping",
+ "Kleur per seizoen": "Seasonal background",
+ "Kleur afstemmen op het weer": "Match the weather",
+ "Bij het maken van de reeks kan het weer de seizoenskleur vervangen.": "Local weather can override the seasonal colour when generating slides.",
+ "Maximaal aantal collages": "Maximum slides",
+ "Nieuwe reeks na (uur)": "Refresh after (hours)",
+ "Opslaan en reeks maken": "Save and generate slides",
+ "Lente": "Spring",
+ "Zomer": "Summer",
+ "Herfst": "Autumn",
+ "Weer": "Weather",
+ "weer onbereikbaar": "weather unavailable",
+ "iCloud-album ophalen…": "Fetching iCloud album…",
+ "Bezig met verbinden": "Connecting",
+ "Album leeg of niet bereikbaar": "Album empty or unavailable",
+ "Controleer de openbare link. De vorige reeks blijft staan.": "Check your public link. Previous slides are retained.",
+ "Geen leesbare foto’s in deze selectie. Bestaande collages blijven staan.": "No readable photos in this selection. Existing slides are retained.",
+ "Alle mappen": "All folders",
+ "Laat leeg om de link te behouden": "Leave blank to keep the current link",
+ "Geen verbinding met Frame TV Moments.": "Cannot reach Frame TV Moments.",
+ "Kies minstens één aantal.": "Choose at least one photo count.",
+ "Opslaan mislukt. Controleer de link of map en probeer opnieuw.": "Could not save. Check the link or folder and retry.",
+ "Opslaan vervangt de huidige reeks.": "Saving replaces the current slides.",
+ "Instellingen": "Settings",
+ "Voorbeeld": "Preview"
+}
+const lang=localStorage.getItem('frame.language') || (navigator.language.startsWith('nl')?'nl':'en')
+const en=lang==='en'
+const t=s=>en?(english[s]||s):s
+document.documentElement.lang=lang
+el('lang').value=lang
+el('lang').onchange=()=>{localStorage.setItem('frame.language',el('lang').value);location.reload()}
+if(en){
+ const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT)
+ while(walker.nextNode()){
+  const node=walker.currentNode, key=node.data.trim()
+  if(Object.hasOwn(english,key))node.data=node.data.replace(key,english[key])
+ }
+ for(const button of document.querySelectorAll('nav button'))button.ariaLabel=t(button.getAttribute('aria-label'))
+}
+function message(s){
+ if(!en)return s
+ return t(s).replace(/^Collage (\d+) wordt gemaakt…$/,'Generating slide $1…')
+ .replace('Verwerking mislukt. Controleer fotomappen en schrijfrechten.', 'Processing failed. Check folders and write permissions.')
+ .replace(' foto’s · ',' photos · ').replace(' downloads mislukt',' downloads failed').replace(' van ',' of ')
+}
 function sourceUI(){
+ if(!data)return
  const cloud=el('source').value==='icloud'
  el('local').hidden=cloud;el('cloud').hidden=!cloud
  el('link').required=cloud&&!data.linked
- el('unlink').style.display=data.linked?'block':'none'
- el('link').placeholder=data.linked?'Laat leeg om de link te behouden':'https://photos.icloud.com/…'
+ el('unlink').hidden=!data.linked
+ el('link').placeholder=data.linked?t('Laat leeg om de link te behouden'):'https://photos.icloud.com/…'
 }
-let data,i=0,stamp=-1,ready=false
+let saving=false,revision=0,data,i=0,stamp=-1,ready=false
 for(let n=1;n<=6;n++)el('counts').insertAdjacentHTML('beforeend','<label><input type="checkbox" value="'+n+'"><span>'+n+'</span></label>')
 function show(j){
  const a=data.slides
- if(!a.length){el('hero').innerHTML='<p><strong>Voeg foto’s toe op de NAS</strong><br>Gebruik een openbare iCloud-link of de map photos en klik op ‘Opslaan en reeks maken’.</p>';return}
+ document.querySelector('nav').hidden=a.length<2
+ if(!a.length){el('hero').innerHTML=en?'<p><strong>Add photos to get started</strong><br>Put images in the photos folder or enter a public iCloud album link, then select Save and generate slides.</p>':'<p><strong>Voeg foto’s toe op de NAS</strong><br>Gebruik een openbare iCloud-link of de map photos en klik op ‘Opslaan en reeks maken’.</p>';return}
  i=(j+a.length)%a.length
  const buttons=Array.from(el('strip').children)
  buttons.forEach((b,k)=>b.className=i===k?'selected':'')
  el('hero').replaceChildren(buttons[i].firstChild.cloneNode())
- el('caption').textContent=(i+1)+' / '+a.length+'   ·   '+a[i].n+' foto'+(a[i].n===1?'':'’s')+'   ·   '+data.note
+ el('caption').textContent=(i+1)+' / '+a.length+'   ·   '+a[i].n+(en?(a[i].n===1?' photo':' photos'):(a[i].n===1?' foto':' foto’s'))+'   ·   '+data.note.split(' · ').map(t).join(' · ')
  const b=buttons[i];el('strip').scrollLeft=b.offsetLeft-el('strip').offsetLeft-120
 }
 async function update(){
+ const id=++revision
  try{
  let r=await fetch('/state');if(!r.ok)throw Error()
- data=await r.json()
+ const result=await r.json();if(id!==revision)return;data=result
  const c=data.config
  let album=el('album'),selected=ready?album.value:c.album
- album.replaceChildren(new Option('Alle mappen',''),...Array.from(new Set([...data.albums,selected].filter(Boolean)),v=>new Option(v,v)))
+ album.replaceChildren(new Option(t('Alle mappen'),''),...Array.from(new Set([...data.albums,selected].filter(Boolean)),v=>new Option(v,v)))
  album.value=selected
  if(!ready){
  for(let key of ['gap','style','hours','amount'])el(key).value=c[key]
  for(let key of ['fit','season','weather','seasonal'])el(key).checked=c[key]
  for(let box of el('counts').querySelectorAll('input'))box.checked=c.counts.includes(+box.value)
- el('px').value=c.gap+' px';ready=true;el("source").value=c.source
+ el('px').value=c.gap+' px';ready=true;el("fields").disabled=false;el("source").value=c.source
  }
  sourceUI()
- el('cloudStatus').textContent=data.cloud||''
- el('make').disabled=data.busy
- el('info').textContent=data.total+' unieke foto’s · '+data.slides.length+' collages'
- el('status').textContent=(data.message||(data.used||0)+' foto’s verwerkt in deze reeks')+(data.bad?' · '+data.bad+' bestanden overgeslagen':'')
- if(data.config.seasonal&&data.used&&!data.message)el('status').textContent+=' · '+data.seasonName+' '+data.inSeason+' · aangevuld '+(data.used-data.inSeason)
+ el('cloudStatus').textContent=message(data.cloud||'')
+ el('make').disabled=data.busy||saving
+ el('make').textContent=data.busy?(en?'Processing…':'Bezig…'):t('Opslaan en reeks maken')
+ el('info').textContent=data.total+(en?' unique photos · ':' unieke foto’s · ')+data.slides.length+' collages'
+ el('status').textContent=(message(data.message||'')||(data.used||0)+(en?' photos used in this set':' foto’s verwerkt in deze reeks'))+(data.bad?' · '+data.bad+(en?' files skipped':' bestanden overgeslagen'):'')
+ if(data.config.seasonal&&data.used&&!data.message)el('status').textContent+=' · '+t(data.seasonName)+' '+data.inSeason+(en?' · other photos ':' · aangevuld ')+(data.used-data.inSeason)
  if(stamp!==data.stamp){
  stamp=data.stamp;el('strip').replaceChildren()
  data.slides.forEach((s,j)=>{let b=document.createElement('button'),img=new Image();img.src='/'+s.file+'?v='+stamp;img.alt='Collage '+(j+1);b.append(img);b.onclick=()=>show(j);el('strip').append(b)})
- el('when').textContent=stamp?new Date(stamp*1000).toLocaleString('nl-NL',{dateStyle:'short',timeStyle:'short'}):''
+ el('when').textContent=stamp?new Date(stamp*1000).toLocaleString(en?'en-GB':'nl-NL',{dateStyle:'short',timeStyle:'short'}):''
  show(0)
  }
- }catch{el('status').textContent='Geen verbinding met Frame TV Moments.'}
+ }catch{if(id!==revision)return;el('make').disabled=true;el('status').textContent=t('Geen verbinding met Frame TV Moments.')}
 }
 el('form').onsubmit=async e=>{
- e.preventDefault();const c={counts:Array.from(el('counts').querySelectorAll(':checked'),b=>+b.value)}
- if(!c.counts.length){el('error').textContent='Kies minstens één aantal.';return}
+ e.preventDefault();if(saving||!ready||data.busy)return;const c={counts:Array.from(el('counts').querySelectorAll(':checked'),b=>+b.value)}
+ if(!c.counts.length){el('error').textContent=t('Kies minstens één aantal.');return}
  for(let k of ['gap','amount','hours'])c[k]=+el(k).value
  for(let k of ['style','album'])c[k]=el(k).value
- for(let k of ['fit','weather','season'])c[k]=el(k).checked
+ for(let k of ['fit','weather','season','seasonal'])c[k]=el(k).checked
  c.source=el('source').value
  if(c.source==='icloud'){c.link=el('link').value.trim();c.album=''}
  else c.forget=el('forget').checked
- el('make').disabled=true;el('error').textContent=''
- try{const r=await fetch('/make',{method:'POST',headers:{'X-Frame':'1'},body:JSON.stringify(c)});if(!r.ok)throw Error();el('link').value='';el('forget').checked=false}catch{el('error').textContent='Opslaan mislukt. Controleer de link of map en probeer opnieuw.'}
- await update()
+ saving=true;el('fields').disabled=true;el('make').disabled=true;el('error').textContent=''
+ try{const r=await fetch('/make',{method:'POST',headers:{'X-Frame':'1'},body:JSON.stringify(c)});if(!r.ok)throw Error();el('link').value='';el('forget').checked=false}catch{el('error').textContent=t('Opslaan mislukt. Controleer de link of map en probeer opnieuw.')}
+ saving=false;el('fields').disabled=false;await update()
 }
+document.addEventListener('keydown',e=>{
+ if(e.target.closest('input,select,textarea')||!data?.slides.length)return
+ if(e.key==='ArrowLeft')show(i-1)
+ if(e.key==='ArrowRight')show(i+1)
+})
 update();setInterval(update,4000)
 </script></html>
