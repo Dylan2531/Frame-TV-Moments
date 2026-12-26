@@ -1,6 +1,9 @@
 # Alleen app en tests / Application and tests only
 *
 !gallery.py
+!scrapbook.py
+!caveat.ttf
+!CAVEAT-OFL.txt
 !server.py
 !index.html
 !icloud.py

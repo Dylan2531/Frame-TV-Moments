@@ -31,7 +31,21 @@ print('600 unieke beelden / 600 distinct images before reuse;',len(patterns),'la
 for n in range(1,7):
     for name,boxes in g.layouts(n):
         assert len(boxes)==n and abs(sum((r-x)*(b-y) for x,y,r,b in boxes)-1)<1e-6
-        g.paint(list(zip(pool,boxes)),'white',g.DEFAULT,320)
+        g.paint(list(zip(pool,boxes)),'white',dict(g.DEFAULT,layout='Strak'),320)
+        g.paint(list(zip(pool,boxes)),'#191b1c',g.DEFAULT,320)
+import scrapbook as sb
+for seed in range(12):
+    rng=random.Random(seed)
+    shapes=[(rng.choice([.4,.67,.75,1,1.33,1.5,1.78,2.6]),rng.random()<.6) for _ in range(seed%6+1)]
+    placed=sb.arrange(shapes,rng)
+    boxes=[(x,y,*sb.bounds(area,shape,angle)) for (x,y,area,angle),shape in zip(placed,shapes)]
+    for i,(x,y,w,h) in enumerate(boxes):
+        assert w-.02<x<sb.WIDE-w+.02 and h-.02<y<1-h+.02
+        assert all(sb.overlap(boxes[i],b)<.12*4*min(w*h,b[2]*b[3]) for b in boxes[:i])
+undated=[dict(photo,date='') for photo in pool[:3]]
+assert sb.paint(undated,'#ffffff',width=320).size==(320,180)
+assert sb.caption('2025-03-09')=='9 mrt 2025' and sb.caption('')==''
+print('Speelse lay-out binnen beeld / Scrapbook prints stay on screen OK')
 s.cfg.update(amount=4)
 s.refresh()
 assert len(s.state['slides'])==4

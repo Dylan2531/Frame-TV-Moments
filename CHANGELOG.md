@@ -2,6 +2,11 @@
 
 ## 1.2 · develop
 
+### Speelse collages / Playful collages
+
+- Collages zien er standaard uit als een plakboek: gekantelde afdrukken in verschillende maten, tape, tekeningetjes en de datum van de foto in handschrift (met Nederlandse maandnamen). Foto's worden niet bijgesneden. Kies **Strak raster** onder **Lay-out** voor de vorige stijl. Bij bijwerken maakt de app een nieuwe reeks in de nieuwe stijl.
+- Collages now default to a scrapbook look: tilted prints in varied sizes, tape, small drawings and handwritten capture dates (Dutch month names). Photos are not cropped. Choose **Clean grid** under **Layout** for the previous style. Updating generates a new set.
+
 ### Zelfstandige NAS-versie
 
 - De NAS maakt en synchroniseert collages zonder Mac-fotohulp of Home Assistant. De eigen Samsung-koppeling ondersteunt één tv, statuscontrole, wisseltijd en Wake-on-LAN via **Nu tonen op tv**.

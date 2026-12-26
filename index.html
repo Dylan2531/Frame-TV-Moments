@@ -133,9 +133,11 @@ dialog::backdrop{background:#12221f99}
 <label><input type="checkbox" id="seasonal">Foto’s uit dit seizoen eerst</label>
 <small>Op basis van de opnamedatum, uit alle jaren. Bij een tekort vullen we aan uit hetzelfde album.</small>
 <div class="lbl" id="countLabel">Maximaal aantal foto’s per collage</div><div class="row" id="counts" role="group" aria-labelledby="countLabel"></div><small id="rangeHint"></small>
+<label for="layout">Lay-out</label><select id="layout" onchange="layoutUI()"><option value="Speels">Speels plakboek</option><option value="Strak">Strak raster</option></select>
+<label id="datesRow"><input type="checkbox" id="dates">Datum bij de foto’s schrijven</label>
 <label for="style">Achtergrond</label><select id="style"><option value="Linnen">Linnen</option><option value="Galerie">Galerie</option><option value="Wit">Wit</option><option value="Salie">Salie</option><option value="Klei">Klei</option><option value="Mist">Mist</option></select>
-<label class="row" for="gap">Tussenruimte <output id="px"></output></label><input id="gap" type="range" min="0" max="120" oninput="el('px').value=this.value+' px'">
-<label><input type="checkbox" id="fit">Toon foto’s zonder bijsnijden</label>
+<div id="gridOptions"><label class="row" for="gap">Tussenruimte <output id="px"></output></label><input id="gap" type="range" min="0" max="120" oninput="el('px').value=this.value+' px'">
+<label><input type="checkbox" id="fit">Toon foto’s zonder bijsnijden</label></div>
 <label><input type="checkbox" id="season">Kleur per seizoen</label>
 <hr><label class="row">Maximaal aantal collages<input type="number" id="amount" min="1" max="60" required></label>
 <label class="row">Nieuwe reeks na (uur)<input type="number" id="hours" min="1" max="168" required></label>
@@ -183,6 +185,7 @@ const english={
  "Foto’s uit dit seizoen eerst": "Prefer photos from this season",
  "Op basis van de opnamedatum, uit alle jaren. Bij een tekort vullen we aan uit hetzelfde album.": "Uses capture dates across all years. Other photos from the album fill any gaps.",
  "Maximaal aantal foto’s per collage": "Maximum photos per collage",
+ "Lay-out": "Layout", "Speels plakboek": "Playful scrapbook", "Strak raster": "Clean grid", "Datum bij de foto’s schrijven": "Write dates on photos",
  "Achtergrond": "Background",
  "Linnen": "Linen",
  "Galerie": "Gallery",
@@ -246,6 +249,10 @@ el('lang').onchange=()=>{
  el('error').textContent='';el('saveResult').textContent=''
  if(data){sourceUI();show(i);showDate()}
  update()
+}
+function layoutUI(){
+ const playful=el('layout').value==='Speels'
+ el('datesRow').hidden=!playful;el('gridOptions').hidden=playful
 }
 function showDate(){
  el('when').textContent=stamp>0?new Date(stamp*1000).toLocaleString(en?'en-GB':'nl-NL',{dateStyle:'short',timeStyle:'short'}):''
@@ -533,10 +540,10 @@ async function update(){
  album.value=selected
  }
  if(!ready){
- for(let key of ['gap','style','hours','amount'])el(key).value=c[key]
- for(let key of ['fit','season','seasonal'])el(key).checked=c[key]
+ for(let key of ['gap','style','layout','hours','amount'])el(key).value=c[key]
+ for(let key of ['fit','season','seasonal','dates'])el(key).checked=c[key]
  for(let box of el('counts').querySelectorAll('input'))box.checked=Math.max(...c.counts)===+box.value
- rangeHint()
+ rangeHint();layoutUI()
  el('px').value=c.gap+' px';ready=true;el("fields").disabled=false;el("source").value=c.source
  }
  sourceUI()
@@ -560,8 +567,8 @@ el('form').onsubmit=async e=>{
  e.preventDefault();if(saving||!ready||data.busy)return;const c={counts:Array.from(el('counts').querySelectorAll(':checked'),b=>+b.value)}
  if(!c.counts.length){el('error').textContent=t('Kies minstens één aantal.');return}
  for(let k of ['gap','amount','hours'])c[k]=+el(k).value
- for(let k of ['style','album'])c[k]=el(k).value
- for(let k of ['fit','season','seasonal'])c[k]=el(k).checked
+ for(let k of ['style','album','layout'])c[k]=el(k).value
+ for(let k of ['fit','season','seasonal','dates'])c[k]=el(k).checked
  c.source=el('source').value
  if(c.source==='icloud'){c.link=el('link').value.trim();c.album=''}
  else c.forget=el('forget').checked
