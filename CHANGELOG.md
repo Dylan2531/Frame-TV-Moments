@@ -21,6 +21,7 @@
 - Televisie koppelen staat voorop zolang er geen tv is. Daarna toont hetzelfde blok de status, de bediening en de wisseltijd. / Pairing comes first until a TV is linked. The same card then shows status, controls and interval.
 - Instellingen zijn gegroepeerd in Foto's, Collage en Reeks. Achtergronden kies je op kleur. / Settings are grouped into Photos, Collage and Slideshow. Pick backgrounds by colour.
 - Fouten, voortgang en een lege reeks hebben elk een eigen uitleg. Een foute visitelink blijft staan zodat je hem kunt verbeteren. / Errors, progress and an empty slideshow are explained separately. An invalid guest link stays in place so you can fix it.
+- Foutmeldingen blijven staan tot je iets wijzigt of opnieuw probeert, en zoeken naar foto's meldt het als er niets nieuws is. / Errors stay until you edit or retry, and checking for photos tells you when nothing is new.
 - Op de telefoon kun je door het voorbeeld vegen. / Swipe through the preview on your phone.
 
 ### Inloggen en telefoon-app / Sign-in and phone app
