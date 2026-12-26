@@ -101,7 +101,7 @@ def listing(key,kind):
         digest=hashlib.sha256((album+str(checksum or ident)).encode()).hexdigest()
         prefix=date_prefix(date)
         photos[digest]=dict(id=digest,date='' if prefix=='unknown' else prefix,
-                            kind=kind,album=album,url=url,name=prefix+'-'+digest[:8]+'.jpg')
+                            kind=kind,album=album,same=str(checksum or ident),url=url,name=prefix+'-'+digest[:8]+'.jpg')
     return list(photos.values())
 
 class Unreadable(Exception):

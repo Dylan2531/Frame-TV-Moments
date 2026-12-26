@@ -26,7 +26,7 @@ De webapp, beeldverwerking en tv-bediening draaien lokaal. Alleen voor iCloud-al
 
 Gebruik de uitgepakte develop-ZIP of maak vanuit de projectmap met `python3 package_nas.py` een apart pakket. `Frame-TV-Moments-NAS.zip` bevat de installatiebestanden en lege gegevensmappen. Het bevat geen eigen foto's, wachtwoorden of OrbStack-script.
 
-Volg de [NAS-installatie](INSTALL.md#1-nas). Voor een lokale bron kies je **Map op de NAS**. Liever iCloud? Maak een gedeeld iCloud-album met een openbare link. Plak de link eenmalig in de webapp en kies **Opslaan en reeks maken**. De NAS controleert het album elk kwartier, ook als je Mac uitstaat. Iedereen met de link kan het album bekijken. De NAS synchroniseert zelf met de gekoppelde tv in Art Mode.
+Volg de [NAS-installatie](INSTALL.md#1-nas). Voor een lokale bron kies je **Map op de NAS**. Liever iCloud? Maak een gedeeld iCloud-album met een openbare link. Voeg de link met een naam toe in de webapp, vink de albums aan die je wilt tonen en kies **Opslaan en reeks maken**. De NAS controleert de albums elk kwartier, ook als je Mac uitstaat. Iedereen met de link kan het album bekijken. De NAS synchroniseert zelf met de gekoppelde tv in Art Mode.
 
 ### Optioneel testen met OrbStack
 
@@ -49,7 +49,7 @@ Create 4K collages for Samsung The Frame from NAS photos or a shared iCloud albu
 
 ### Standalone NAS
 
-Follow the [NAS setup](INSTALL.md#nas-installation). Paste the public shared iCloud album link in the web app. The NAS checks for changes every 15 minutes without a Mac. Anyone with the link can view the album.
+Follow the [NAS setup](INSTALL.md#nas-installation). Add one or more public shared iCloud albums by name in the web app and tick the ones to show. The NAS checks for changes every 15 minutes without a Mac. Anyone with the link can view the album.
 
 For a local library, choose the NAS folder instead. Run `python3 package_nas.py` in the repository to build `Frame-TV-Moments-NAS.zip` with empty data folders. Use the full repository for OrbStack or the [offline demo](TESTING.md#offline-testen--offline-testing).
 
