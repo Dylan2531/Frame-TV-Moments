@@ -69,19 +69,19 @@ Je telefoon moet de NAS kunnen bereiken, dus gebruik de wifi thuis. Voor HTTPS z
 
 ## Opslagbeheer
 
-Open **Opslagbeheer** naast de visitestand. De webapp meet de logische bestandsgrootte in `data` en `output`. De vrije ruimte is de kleinste vrije ruimte die de container voor deze mappen ziet. Een NAS-quota, snapshots en de werkelijke schijfruimte kunnen hiervan afwijken.
+Open **Opslagbeheer** onder de fotoreeks. De limieten staan bij **Limieten en opruimen instellen**. De webapp meet de logische bestandsgrootte in `data` en `output`. De vrije ruimte is de kleinste vrije ruimte die de container voor deze mappen ziet. Een NAS-quota, snapshots en de werkelijke schijfruimte kunnen hiervan afwijken.
 
 | Instelling | Standaard | Werking |
 |---|---:|---|
-| Totaalbudget | 2.000 MB | Inclusief de oude én de nieuwe reeks tijdens het maken van collages |
-| iCloud-cache | 1.000 MB | Gedownloade foto's uit de normale bron |
-| Visitecache | 500 MB | Gedownloade foto's uit tijdelijke albums |
-| Vrijhouden | 2.000 MB | Ruimte die vrij moet blijven voor andere toepassingen |
+| Maximaal voor de app | 2.000 MB | Inclusief de oude én de nieuwe reeks tijdens het maken van collages |
+| iCloud-downloads | 1.000 MB | Gedownloade foto's uit de normale bron |
+| Visitedownloads | 500 MB | Gedownloade foto's uit tijdelijke albums |
+| Altijd vrijhouden | 2.000 MB | Ruimte die vrij moet blijven voor andere toepassingen |
 | Ongebruikt bewaren | 7 dagen | Sinds het laatste gebruik voor een collage |
 | Automatisch opruimen | Aan | Bij de broncontrole en als een download of collage ruimte nodig heeft |
-| Visitecache wissen | Aan | Na succesvol hervatten of wisselen van visitealbum, los van automatisch opruimen |
+| Visitedownloads wissen na het bezoek | Aan | Na succesvol hervatten of wisselen van visitealbum, los van automatisch opruimen |
 
-De app leest eerst de albuminformatie. Hij downloadt beelden voor de gekozen collages wanneer nodig. De fotokiezer kan ook foto's voor zichtbare miniaturen opvragen. Deze extra beelden worden alleen in het geheugen verwerkt. De app hergebruikt geregistreerde downloads en verwijdert bij ruimtegebrek de langst ongebruikte kopieën eerst. Zet je automatisch opruimen uit, dan blijven de grenzen gelden. **Nu opruimen** past de bewaarde grenzen en termijn één keer toe. **Cache leegmaken** vraagt bevestiging en verwijdert alle controleerbare downloads, ook die van een actief album. De huidige reeks blijft zichtbaar.
+De app leest eerst de albuminformatie. Hij downloadt beelden voor de gekozen collages wanneer nodig. De fotokiezer kan ook foto's voor zichtbare miniaturen opvragen. Deze extra beelden worden alleen in het geheugen verwerkt. De app hergebruikt geregistreerde downloads en verwijdert bij ruimtegebrek de langst ongebruikte kopieën eerst. Zet je automatisch opruimen uit, dan blijven de grenzen gelden. **Nu opruimen** past de bewaarde grenzen en termijn één keer toe. **Alle downloads wissen** vraagt bevestiging en verwijdert alle controleerbare downloads, ook die van een actief album. De huidige reeks blijft zichtbaar.
 
 Het budget is een controle door de app, geen harde schijfquota. Als een reeks niet past, blijven de vorige collages staan. Vergroot het budget of verlaag het aantal collages. Ook één collage moet met alle benodigde bronbeelden in de cache passen. Niet-geverifieerde bestanden, bijvoorbeeld downloads uit een oudere versie, tellen mee en worden overgeslagen. Controleer deze apart. Bestanden die zijn veranderd, symbolische links en harde links worden niet door de cacheopruiming verwijderd.
 
@@ -96,18 +96,18 @@ Houd `photos`, `data` en `output` strikt gescheiden. Plaats eigen foto's uitslui
 | **Nieuwe reeks na (uur)** | Bepaalt wanneer de NAS nieuwe collages maakt. Een wijziging in het album kan dit vervroegen. |
 | **Wisseltijd op de tv** | Bepaalt hoelang één dia op de tv blijft staan. Kies de tijd in Art Mode en klik op **Toepassen**. |
 
-**Visite** toont 1–60 gekozen beelden als losse dia’s of collages tot je de normale reeks hervat. Vink “Maak collages van mijn selectie” aan en kies een maximum voor visite. Elke gekozen foto komt één keer aan bod. Ook na een herstart blijft de selectie actief. Hervatten maakt een nieuwe reeks met je gewone instellingen.
+**Foto’s voor visite** toont 1–60 gekozen beelden als losse dia’s of collages tot je de normale reeks hervat. Vink “Maak collages van mijn selectie” aan en kies een maximum voor visite. Elke gekozen foto komt één keer aan bod. Ook na een herstart blijft de selectie actief. Hervatten maakt een nieuwe reeks met je gewone instellingen.
 
 ### Gedeeld album voor visite
 
-Kies Visite → Fotobron voor visite → Gedeeld iCloud-album. Plak de openbare albumlink en kies eventueel collages. Album tonen gebruikt maximaal 60 unieke foto's, met de recentste bekende opnamedatums eerst. De app controleert elk kwartier op wijzigingen, of meteen via Nu synchroniseren. Via Zelf foto’s kiezen kun je daarna een vaste selectie uit dit album tonen. Normale reeks hervatten wist bij succes de tijdelijke sleutel in data/guest-album.key. Standaard worden beheerde visitedownloads dan ook opgeruimd. Stop openbaar delen apart bij Apple. Iedereen met de link kan het album bekijken.
+Kies Foto’s voor visite → Gedeeld iCloud-album. Plak de openbare albumlink en kies eventueel collages. Album tonen gebruikt maximaal 60 unieke foto's, met de recentste bekende opnamedatums eerst. De app controleert elk kwartier op wijzigingen, of meteen via Nu synchroniseren. Via Zelf foto’s kiezen kun je daarna een vaste selectie uit dit album tonen. Normale reeks hervatten wist bij succes de tijdelijke sleutel in data/guest-album.key. Standaard worden beheerde visitedownloads dan ook opgeruimd. Stop openbaar delen apart bij Apple. Iedereen met de link kan het album bekijken.
 
 ## 2. Samsung The Frame rechtstreeks koppelen
 
 De NAS gebruikt de eigen lokale Samsung-koppeling in `art_protocol.py` en `frame_tv.py`. Home Assistant is niet nodig. Deze versie bedient één tv per installatie. Test eerst met een klein album.
 
 1. Zet de tv aan, liefst in Art Mode. Schakel eerdere Folder Sync-automatiseringen voor deze tv uit vóór de overstap. Laat een eerdere koppeling intact tot de nieuwe is getest. Beide systemen tegelijk laten synchroniseren kan dubbele foto's opleveren.
-2. Open **Mijn televisie**. Kies **Televisie zoeken** of voer het lokale IPv4-adres van de tv in. Een vast DHCP-adres is handig. Automatisch zoeken gebruikt SSDP en werkt niet op ieder Docker-netwerk. Gebruik dan het IP-adres. De NAS moet de tv op TCP 8001, 8002 en de door de tv aangewezen overdrachtspoort kunnen bereiken. Houd deze poorten binnen je vertrouwde netwerk.
+2. Kies **Televisie koppelen**. Voer het lokale IPv4-adres van de tv in of kies **Zoeken**. Een vast DHCP-adres is handig. Automatisch zoeken gebruikt SSDP en werkt niet op ieder Docker-netwerk. Gebruik dan het IP-adres. De NAS moet de tv op TCP 8001, 8002 en de door de tv aangewezen overdrachtspoort kunnen bereiken. Houd deze poorten binnen je vertrouwde netwerk.
 3. Vul voor inschakelen vanuit stand-by eventueel het MAC-adres van de actieve tv-netwerkverbinding in. Activeer inschakelen via het netwerk op de tv indien ondersteund. Wake-on-LAN is afhankelijk van tv, netwerk en Docker. Bij een spanningsloos toestel werkt het niet.
 4. Kies **Televisie koppelen**, geef toestemming op het scherm en kies **Verbinding testen**. De toegangscode blijft lokaal in data/television.json. De app controleert het apparaat-ID opnieuw. De verbinding gebruikt de lokale Samsung-interface met een zelfondertekend certificaat. Gebruik alleen een vertrouwd thuisnetwerk.
 5. Met automatisch synchroniseren aan controleert de app tijdens stilstand ongeveer elke 20 seconden de status en in Art Mode ongeveer elke minuut de reeks. Bij een gewijzigde reeks probeert de app direct te synchroniseren. **Nu synchroniseren** werkt ook als automatisch synchroniseren uitstaat. Bij een onbekende status, stand-by of gewoon tv-kijken wacht de automatische overdracht op bevestigde Art Mode.
@@ -168,7 +168,7 @@ On iPhone use Safari → Share → **Add to Home Screen** and keep **Open as Web
 
 ### Storage
 
-Storage reports data and output files. The app checks a 2,000 MB total budget, a 1,000 MB main cache, a 500 MB guest cache and 2,000 MB free space by default. Allow room for staging the next set. This is an application budget, not a filesystem quota. Automatic cleanup expires copies unused for seven days and evicts least recently used downloads when space is needed. Guest cleanup runs independently on successful resume or guest album change. Clean up now applies saved limits. Clear cache removes verified downloads, keeping current slides. Old unverified downloads count toward the budget and are preserved. Keep photos, data and output separate. Source photos are outside the budget.
+Storage reports data and output files. The app checks a 2,000 MB total budget, a 1,000 MB main cache, a 500 MB guest cache and 2,000 MB free space by default. Allow room for staging the next set. This is an application budget, not a filesystem quota. Automatic cleanup expires copies unused for seven days and evicts least recently used downloads when space is needed. Guest cleanup runs independently on successful resume or guest album change. Clean up now applies saved limits. Clear all downloads removes verified downloads, keeping current slides. Old unverified downloads count toward the budget and are preserved. Keep photos, data and output separate. Source photos are outside the budget.
 
 ### Immediate controls
 
@@ -178,11 +178,11 @@ The source check runs roughly every 15 minutes. The generation interval controls
 
 ### Shared guest album
 
-Choose Guests → Shared iCloud album and paste the public album URL. Show album uses up to 60 unique photos, newest known dates first. Sync now refreshes immediately. Successful resume removes the guest key and clears managed guest downloads by default. Disable public sharing separately at Apple. Anyone with the link can view the album.
+Choose Guest photos → Shared iCloud album and paste the public album URL. Show album uses up to 60 unique photos, newest known dates first. Sync now refreshes immediately. Successful resume removes the guest key and clears managed guest downloads by default. Disable public sharing separately at Apple. Anyone with the link can view the album.
 
 ### Pair Samsung The Frame directly
 
-Disable previous folder sync before using direct sync. Power on the TV and open **My TV**. Discover the TV via SSDP or enter its private IPv4 address. Accept the pairing prompt on the TV. Keep TCP 8001, 8002 and negotiated transfer ports on the trusted LAN. The app expects the TV to report its power state and support secure Samsung Art Mode on port 8002. Pairing data stays in data/television.json. Save the per-TV upload registries with the rest of data. No Home Assistant is needed.
+Disable previous folder sync before using direct sync. Power on the TV and choose **Pair TV**. Discover the TV via SSDP or enter its private IPv4 address. Accept the pairing prompt on the TV. Keep TCP 8001, 8002 and negotiated transfer ports on the trusted LAN. The app expects the TV to report its power state and support secure Samsung Art Mode on port 8002. Pairing data stays in data/television.json. Save the per-TV upload registries with the rest of data. No Home Assistant is needed.
 
 Sync only transfers files in confirmed Art Mode. Only **Show on TV now** may send Wake-on-LAN, enter Art Mode and select the first slide. Wake requires a matching MAC address, TV support and network delivery. Apply the interval while in Art Mode. The native My Photos rotation can include other photos. Unverified old images are retained. Unpairing leaves photos on the TV.
 
