@@ -82,6 +82,7 @@ The script builds the app, creates 24 sample images and checks authentication an
 | frame_tv.py, art_protocol.py | Eigen lokale Samsung-koppeling | Local Samsung client |
 | run_local.py, local_net.py, test_network.py | Netwerkisolatie en controles | Network isolation and tests |
 | login.html, sessions.py | Inlogpagina en aanmelding | Sign-in page and sessions |
+| compose.https.yaml, tailscale/config/serve.json | HTTPS via Tailscale voor Android | HTTPS through Tailscale for Android |
 | app.webmanifest, sw.js, icon-*.png | Installeren op je telefoon | Phone installation |
 | storage.py | Opslagbudget en gecontroleerd opruimen | Storage budget and managed cleanup |
 | designs.py | Lay-outs voor de collages | Collage designs |

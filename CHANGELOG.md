@@ -27,6 +27,7 @@
 
 - Een eigen inlogpagina vervangt het browservenster. Je vult alleen het wachtwoord in en blijft 90 dagen ingelogd. Uitloggen staat onder de fotoreeks. / A sign-in page replaces the browser prompt. Enter only the password and stay signed in for 90 days. Sign out below the slideshow.
 - Zet de app op het beginscherm van je telefoon. [Android vereist HTTPS voor een volledige installatie](INSTALL.md#inloggen-en-op-je-telefoon-zetten). / Add the app to your phone's home screen. Full installation on Android requires HTTPS.
+- `compose.https.yaml` geeft de app via Tailscale een HTTPS-adres. Daarna verschijnt **App installeren** onder de fotoreeks. / `compose.https.yaml` gives the app an HTTPS address through Tailscale. **Install app** then appears below the slideshow.
 - Scripts die HTTP Basic gebruikten, moeten nu aanmelden via `/login`. / Scripts that used HTTP Basic must now sign in through `/login`.
 
 ### Opgelost / Fixed
