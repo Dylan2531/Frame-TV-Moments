@@ -24,6 +24,9 @@ Maak voor een update een reservekopie van de volledige installatie. Controleer o
 
 Behoud bij een update de bestaande projectmap en volumes. De voorbeeldpaden hieronder gelden voor nieuwe installaties. Stop de container, vervang alleen de bronbestanden en bouw opnieuw met docker compose up -d --build. Bewaar je eigen .env, photos, data en output. Er is geen externe hosting nodig.
 
+### Kant-en-klare image
+GitHub bouwt en test bij elke wijziging op `main` een image voor Intel en ARM: `ghcr.io/dylan2531/frame-tv-moments:latest`. Gebruik `compose.image.yaml` in plaats van `compose.yaml`; de NAS bouwt dan niets meer. Implementeer het project opnieuw om de nieuwste image op te halen. Terugzetten kan door `latest` te vervangen door de volledige commitcode van een eerdere versie. Een privé-image vereist eenmalig aanmelden bij ghcr.io met een GitHub-token met `read:packages`.
+
 ### Rechtstreeks vanaf een openbaar iCloud-album
 Maak in Apple Foto’s een apart gedeeld album, bijvoorbeeld Frame TV. Schakel in de albumdetails de openbare website in of kies de openbare weblink die zonder Apple-login in een privévenster te bekijken is. Een privé-uitnodiging of tijdelijke link naar losse foto's is hiervoor ongeschikt. Iedereen met de openbare link kan meekijken. Plak de link uitsluitend in de eigen beveiligde beheeromgeving. Gebruik bij voorkeur HTTPS via je eigen reverse proxy, want de ingebouwde HTTP-server versleutelt het verkeer niet.
 
@@ -185,3 +188,7 @@ If discovery fails, enter the TV’s private IPv4 address and test the connectio
 ### Updates and rollback
 
 Stop the service and make a verified backup of the entire project. Replace only source files. Keep .env, photos, data, output, existing mounts. Rebuild with the commands above. If necessary stop the new service, restore the previous source and matching saved data, then rebuild. See [testing](TESTING.md#english).
+
+### Prebuilt image
+
+GitHub builds and tests an Intel and ARM image for every change on `main`: `ghcr.io/dylan2531/frame-tv-moments:latest`. Use `compose.image.yaml` instead of `compose.yaml` so the NAS builds nothing. Redeploy the project to pull the newest image. To roll back, replace `latest` with the full commit ID of an earlier version. A private image requires a one-time sign-in to ghcr.io with a GitHub token that has `read:packages`.
