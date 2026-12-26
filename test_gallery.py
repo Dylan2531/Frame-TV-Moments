@@ -31,7 +31,33 @@ print('600 unieke beelden / 600 distinct images before reuse;',len(patterns),'la
 for n in range(1,7):
     for name,boxes in g.layouts(n):
         assert len(boxes)==n and abs(sum((r-x)*(b-y) for x,y,r,b in boxes)-1)<1e-6
-        g.paint(list(zip(pool,boxes)),'white',g.DEFAULT,320)
+        g.paint(list(zip(pool,boxes)),'white',dict(g.DEFAULT,layout='Strak'),320)
+import designs
+for seed in range(12):
+    rng=random.Random(seed)
+    ratios=[rng.choice([.4,.67,.75,1,1.33,1.5,1.78,2.6]) for _ in range(seed%6+1)]
+    placed=designs.arrange(ratios,rng)
+    boxes=[(x,y,*designs.bounds(area,ratio,angle)) for (x,y,area,angle),ratio in zip(placed,ratios)]
+    for i,(x,y,w,h) in enumerate(boxes):
+        assert w-.02<x<designs.WIDE-w+.02 and h-.02<y<1-h+.02
+        assert all(designs.overlap(boxes[i],b)<.12*4*min(w*h,b[2]*b[3]) for b in boxes[:i])
+odd=[]
+for i,size in enumerate([(40,100),(260,100),(75,100),(100,100),(150,100),(178,100)]):
+    path=g.DATA/f'odd-{i}.png';Image.new('RGB',size,(40*i,90,200)).save(path)
+    odd.append(dict(path=path,ratio=size[0]/size[1],id=str(i),date=''))
+for name in designs.DESIGNS:
+    for n in range(1,7):
+        for seed in range(3):
+            random.Random(seed).shuffle(odd)
+            with patch.object(designs,'load',wraps=designs.load) as loaded:
+                assert designs.paint(name,odd[:n],'#191b1c',36*seed,320,seed).size==(320,180)
+                assert {c.args[0]['id'] for c in loaded.call_args_list}=={p['id'] for p in odd[:n]}
+for p in odd:p['path'].unlink()
+mix=dict(g.DEFAULT,layout='Afwisselend')
+with patch.object(designs,'paint') as drawn:
+    for _ in designs.DESIGNS:g.paint([(pool[0],None)],'white',mix)
+    assert sorted(c.args[0] for c in drawn.call_args_list)==sorted(designs.DESIGNS)
+print(len(g.LAYOUTS),'lay-outs, elke foto zichtbaar / layouts, every photo used OK')
 s.cfg.update(amount=4)
 s.refresh()
 assert len(s.state['slides'])==4
