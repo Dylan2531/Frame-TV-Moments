@@ -312,3 +312,33 @@ foreign.write_bytes(original_bytes)
 assert disk.maintain(manual=True)>=6 and foreign.read_bytes()==original_bytes
 assert not temp.items[0][0].exists()
 print('Totaalbudget en herstel na afgebroken reeks OK')
+for folder in ('#recycle','@eaDir','Vakantie/@eaDir/IMG.jpg','#zomer'):
+    (g.SRC/folder).mkdir(parents=True,exist_ok=True)
+    Image.new('RGB',(50,40),(len(folder),200,9)).save(g.SRC/folder/'weg.jpg')
+found,albums,_=g.scan('')
+assert '#zomer' in albums and not {'#recycle','@eaDir','Vakantie'}&set(albums)
+assert {p['path'].parent.name for p in found if p['path'].name=='weg.jpg'}=={'#zomer'}
+print('Prullenbak en systeemmappen overgeslagen / Recycle bin and system folders skipped OK')
+# De tv-controle laat de bediening vrij en verliest geen opdracht. / A slow TV check keeps the controls available.
+import threading
+polling,release,finished=threading.Event(),threading.Event(),threading.Event()
+jobs=[]
+def slow(job):
+    jobs.append(job.get('action'))
+    if jobs[-1]=='poll':
+        polling.set();release.wait(10)
+    if jobs[-1]=='make':finished.set()
+    if jobs[-1]=='sync':
+        assert b'409 Conflict' in request('/control',post='{"action":"sync"}')
+s.pending.clear();s.trigger.clear();s.cfg=g.DEFAULT.copy()
+state_now=lambda:json.loads(request('/state').split(b'\r\n\r\n',1)[1])
+with patch.object(s.tv,'config',dict(host='192.168.1.55')),patch.object(s,'run_job',side_effect=slow),patch.object(s.trigger,'wait',side_effect=lambda t=None:threading.Event().wait(.01)):
+    threading.Thread(target=s.worker,daemon=True).start()
+    assert polling.wait(10) and not state_now()['busy']
+    s.state['guest']=[]
+    assert b'200 OK' in request('/make',post=json.dumps(g.DEFAULT))
+    assert state_now()['busy'] and 'make' not in jobs
+    assert b'409 Conflict' in request('/make',post=json.dumps(g.DEFAULT))
+    release.set()
+    assert finished.wait(10)
+print('Bediening tijdens tv-controle / Controls during TV check OK')
