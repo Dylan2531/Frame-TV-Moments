@@ -287,7 +287,8 @@ function showDate(){
 function message(s){
  if(!en)return s
  return t(s).replace(/^Collage (\d+) wordt gemaakt…$/,'Generating slide $1…')
- .replace('Verwerking mislukt. Controleer fotomappen en schrijfrechten.', 'Processing failed. Check folders and write permissions.')
+ .replace('Verwerking mislukt.','Processing failed.').replace('Controleer fotomappen en schrijfrechten.','Check folders and write permissions.')
+ .replace('Details staan in het Docker-logboek.','See the Docker log for details.')
  .replace(' foto’s · ',' photos · ').replace(' downloads mislukt',' downloads failed').replace(' van ',' of ')
 }
 function sourceUI(){

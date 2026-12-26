@@ -104,11 +104,18 @@ def listing(key,kind):
                             kind=kind,album=album,url=url,name=prefix+'-'+digest[:8]+'.jpg')
     return list(photos.values())
 
+class Unreadable(Exception):
+    """One photo cannot be used. The rest of the album still can."""
+
 def download(photo):
     raw=fetch(photo['url'])
-    with Image.open(io.BytesIO(raw)) as im:
-        if im.format not in ('JPEG','PNG','HEIF','HEIC','WEBP') or im.width*im.height>60_000_000:
-            raise ValueError('image')
-        im.thumbnail((64,64))
-        im.load()
+    try:
+        with Image.open(io.BytesIO(raw)) as im:
+            # MPO: een JPEG met extra beeld, zoals iPhones die maken. / A JPEG with an extra image, as iPhones write them.
+            if im.format not in ('JPEG','MPO','PNG','HEIF','HEIC','WEBP'):raise Unreadable('format '+str(im.format))
+            if im.width*im.height>60_000_000:raise Unreadable('too large')
+            im.thumbnail((64,64))
+            im.load()
+    except Unreadable:raise
+    except Exception as e:raise Unreadable(type(e).__name__) from e
     return raw

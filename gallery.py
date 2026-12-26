@@ -160,7 +160,13 @@ def choose(pool,hist,cfg,last):
             draw=extra[:min(sizes)-len(group)]
             group+=draw
             n=len(group)
-    if '_prepare' in cfg:cfg['_prepare'](group)
+    if '_prepare' in cfg:
+        # Onleesbare foto's vallen af. / Unreadable photos drop out of the group.
+        cfg['_prepare'](group)
+        n=len(group)
+        if not group:
+            for photo in draw:hist[photo['id']]=len(hist)
+            return [],last
     group.sort(key=lambda p:p['ratio'])
     def aspect(b):return (b[2]-b[0])*16/9/(b[3]-b[1])
     choices=[]

@@ -295,6 +295,26 @@ with patch.object(icloud,'listing',return_value=[fixture(i,'cloud') for i in ran
     s.cfg.update(amount=1,counts=[5])
     s.refresh(True)
     assert 2<=get.call_count==s.state['used']<=5
+# Een iPhone-JPEG met extra beeld werkt; een kapotte foto houdt de rest niet tegen.
+# An iPhone JPEG with an extra image works; a broken photo never stops the others.
+def mpo():
+    stream=BytesIO();im=Image.new('RGB',(90,130),'red')
+    im.save(stream,'MPO',save_all=True,append_images=[im.resize((45,65))])
+    return stream.getvalue()
+album=[dict(fixture(j,'cloud'),url=str(j)) for j in range(700,711)]
+def body(url):
+    return b'broken' if url in ('700','705') else mpo() if url=='703' else demo(fixture(int(url)))
+for seasonal in (True,False):
+    for limit in (1,5):
+        s.cfg.update(amount=16,counts=[limit],seasonal=seasonal,layout='Zwevend')
+        with patch.object(icloud,'listing',return_value=album),patch.object(icloud,'fetch',side_effect=body):s.refresh(True)
+        assert s.state['used']==9 and s.status['bad']==2 and not s.status['message']
+        assert sum(x['n'] for x in s.state['slides'])>=9 and all(x['n'] for x in s.state['slides'])
+stamp=s.state['stamp']
+broken=[dict(fixture(j,'cloud'),url='700') for j in range(720,725)]
+with patch.object(icloud,'listing',return_value=broken),patch.object(icloud,'fetch',side_effect=body):s.refresh(True)
+assert s.state['stamp']==stamp and 'Geen leesbare' in s.status['message']
+s.cfg.update(amount=1,counts=[5],seasonal=True,layout='Strak')
 print('Opslaglimieten, selectieve downloads, bronbescherming en opruimen OK')
 # An oversized replacement never touches current output, even after staging starts.
 baseline={p.name:p.read_bytes() for p in g.OUT.glob('*.jpg')}

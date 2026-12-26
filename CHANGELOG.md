@@ -9,6 +9,7 @@
 
 ### Opgelost / Fixed
 
+- JPEG’s met een extra beeld erin (MPO), zoals iPhones die maken, werken nu ook uit iCloud. Een onleesbare foto wordt overgeslagen en stopt niet langer de hele reeks. Het Docker-logboek toont waar een fout optrad. / JPEGs with an embedded extra image (MPO), as written by iPhones, now work from iCloud. An unreadable photo is skipped instead of stopping the whole set. The Docker log shows where an error occurred.
 - De app slaat prullenbak- en systeemmappen zoals `#recycle` en `@eaDir` over, ook in submappen. / Recycle bins and system folders such as `#recycle` and `@eaDir` are skipped, including nested ones.
 - De Docker-build werkt ook als de NAS uitgepakte bestanden alleen voor de eigenaar leesbaar maakt. / The Docker build also works when the NAS makes extracted files readable by their owner only.
 - De knoppen blijven bruikbaar tijdens de periodieke tv-controle. Een opdracht start zodra de controle klaar is. / Controls stay available during the periodic TV check. Commands run as soon as it finishes.
