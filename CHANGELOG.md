@@ -2,6 +2,10 @@
 
 ## 1.2 · develop
 
+### Meerdere gedeelde albums / Several shared albums
+
+- Bewaar tot 30 gedeelde iCloud-albums met een eigen naam en vink aan welke je wilt tonen. Een foto die in meer gekozen albums staat, telt één keer mee als Apple hem als hetzelfde bestand herkent. Verwijderen vraagt bevestiging met de naam erbij. Je bestaande link blijft werken en heet eerst **Mijn iCloud-album**. / Keep up to 30 named shared iCloud albums and tick the ones to show. A photo in several chosen albums counts once if Apple reports the same file. Removing asks for confirmation and shows the name. Your existing link keeps working and starts out as **Mijn iCloud-album**.
+
 ### Kortere wisseltijden / Shorter intervals
 
 - Kies ook 30 seconden of 1 minuut als wisseltijd. De tv kan zelf niet korter dan 3 minuten, dus bij deze tijden wisselt de app de collages. Laat de NAS daarvoor aanstaan. / You can now pick 30 seconds or 1 minute. The TV offers nothing below 3 minutes, so the app changes the slides itself at these intervals. Keep the NAS running.

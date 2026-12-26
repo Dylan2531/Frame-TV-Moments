@@ -31,7 +31,7 @@ function generate(c){
  if(c.seasonal)queue.sort((a,b)=>Number(current(b))-Number(current(a)))
  plans=[]
  snapshot={config:c,slides:[],total:queue.length,albums:[...new Set(pool.map(p=>p.album))],
-  used:0,inSeason:0,seasonName,busy:false,linked:false,bad:0,message:'',
+  used:0,inSeason:0,seasonName,busy:false,clouds:[],bad:0,message:'',
   note:c.season?['Mist','Salie','Linnen','Klei'][season]:c.style,
   stamp:lastStamp=Math.max(Date.now()/1000,lastStamp+.001)}
  while(queue.length&&plans.length<c.amount){
@@ -115,5 +115,5 @@ el('files').onchange=async e=>{
  finally{el('fields').disabled=false;el('make').disabled=false}
 }
 let config=defaults
-try{config=JSON.parse(localStorage.getItem('moments.demo'))||defaults}catch{}
+try{config={...defaults,...JSON.parse(localStorage.getItem('moments.demo'))}}catch{}
 loadPool(samples,config)
