@@ -296,10 +296,17 @@ with patch.object(icloud,'fetch',side_effect=pages) as call:
     assert normal[0]['date']=='2021-12-24' and call.call_count==3
 with patch.object(icloud,'fetch',side_effect=[{'photos':[{'photoGuid':'p','derivatives':{'x':{'checksum':'z','width':5,'height':5}}}]},{'items':{'z':{'url_location':{'url':'https://cdn.icloud.com/test'}}}}]):
     assert icloud.legacy(old)['p'][2].endswith('/test')
-s.trigger.clear()
-assert b'200 OK' in request('/make',post=json.dumps(dict(g.DEFAULT,source='icloud',link='https://photos.icloud.com/shared/album/'+t)))
-assert t.encode() not in request('/state')
-assert s.read_settings()['source']=='icloud' and (g.DATA/'album.key').read_text()==t
+# De ene link van eerdere versies wordt een album met naam. / The single link of earlier versions becomes a named album.
+g.save(g.DATA/'settings.json',{k:v for k,v in dict(g.DEFAULT,source='icloud').items() if k!='clouds'})
+(g.DATA/'album.key').write_text(t)
+s.load_library();s.cfg=s.read_settings()
+assert [(a['name'],a['key']) for a in s.library.values()]==[('Mijn iCloud-album',t)]
+assert s.cfg['source']=='icloud' and s.cfg['clouds']==list(s.library) and not (g.DATA/'album.key').exists()
+s.load_library();assert len(s.library)==1
+main=s.cfg['clouds'][0]
+s.trigger.clear();s.pending.clear()
+assert b'200 OK' in request('/make',post=json.dumps(s.cfg))
+assert t.encode() not in request('/state') and b'Mijn iCloud-album' in request('/state')
 with patch.object(icloud,'fetch',side_effect=pages+[buf.getvalue()]):
     s.refresh()
     assert s.state['used']==1
@@ -315,19 +322,20 @@ assert b'400 Bad Request' in guest_request('https://example.com/album')
 assert b'200 OK' in guest_request('https://www.icloud.com/sharedalbum/#'+old)
 import storage as disk
 def fixture(j,kind='guest'):
-    return dict(id=g.hashlib.sha256(str(j).encode()).hexdigest(),album='fixture',kind=kind,
+    return dict(id=g.hashlib.sha256(str(j).encode()).hexdigest(),same=str(j),album='fixture',kind=kind,
                 date='',name=str(j)+'.jpg',url='https://cdn.icloud.com/test')
 def demo(photo):
     stream=BytesIO()
     Image.new('RGB',(90,130),tuple(bytes.fromhex(photo['id'][:6]))).save(stream,'JPEG')
     return stream.getvalue()
 guest_photos=[fixture(i) for i in range(8)]
+s.counts[main]=1
 with patch.object(icloud,'listing',return_value=guest_photos) as fetch,patch.object(icloud,'download',side_effect=demo) as download:
     s.run_job(s.pending.copy());s.pending.clear();s.trigger.clear()
     assert fetch.call_args.args[:2]==(old,'guest')
     assert s.state['guestCloud'] and s.state['guestAll'] and s.state['used']==8
     assert len(s.state['slides'])<8 and s.guest_key.read_text()==old
-    assert old.encode() not in request('/state') and (g.DATA/'album.key').read_text()==t
+    assert old.encode() not in request('/state') and s.library[main]['key']==t
     guest_photos.append(fixture(8))
     s.run_job(dict(action='sync'))
     assert download.call_count==9
@@ -397,6 +405,56 @@ with patch.object(icloud,'listing',return_value=broken),patch.object(icloud,'fet
 assert s.state['stamp']==stamp and 'Geen leesbare' in s.status['message']
 s.cfg.update(amount=1,counts=[5],seasonal=True,layout='Strak')
 print('Opslaglimieten, selectieve downloads, bronbescherming en opruimen OK')
+# Meerdere albums op naam / Several named albums
+def album(action,**kw):
+    s.trigger.clear();s.pending.clear()
+    return request('/control',post=json.dumps(dict(action=action,**kw)))
+state_now=lambda:json.loads(request('/state').split(b'\r\n\r\n',1)[1])
+kids='https://www.icloud.com/sharedalbum/#'+old
+for bad,reason in [(dict(name=' ',link=kids),b'name'),(dict(name='mijn ICLOUD-album',link=kids),b'taken'),(dict(name='Kids',link='https://example.com/'),b'link'),
+                   (dict(name='Kids'),b'link'),(dict(name='Kids',link='https://photos.icloud.com/shared/album/'+t),b'known')]:
+    answer=album('albumAdd',**bad)
+    assert b'400 Bad Request' in answer and answer.endswith(b'\r\n\r\n'+reason),reason
+assert b'401 Unauthorized' in request('/control',False,json.dumps(dict(action='albumAdd',name='Kids',link=kids)))
+assert b'200 OK' in album('albumAdd',name=' Kids  2026 ',link=kids) and s.pending['action']=='count'
+second=next(i for i in s.library if i!=main)
+assert g.load(s.ALBUMS,{})[second]==dict(name='Kids 2026',key=old) and s.cfg['clouds']==[main]
+shared=[dict(fixture(j,'cloud')) for j in (800,801,802)]
+# Dezelfde foto in twee albums telt een keer. / A photo in two albums counts once.
+albums={t:shared,old:[dict(fixture(803,'cloud')),dict(shared[0],id='f'*64)]}
+stamp=s.state['stamp']
+with patch.object(icloud,'listing',side_effect=lambda key,kind:albums[key]) as fetch,patch.object(icloud,'download',side_effect=demo):
+    s.run_job(s.pending.copy())
+    assert s.counts[second]==2 and s.state['stamp']==stamp and [c.args[0] for c in fetch.call_args_list]==[old]
+    assert {a['name']:a['photos'] for a in state_now()['clouds']}['Kids 2026']==2
+    s.trigger.clear();s.pending.clear()
+    for wrong in ([],['onbekend'],[main,main],'x'):
+        assert b'400 Bad Request' in request('/make',post=json.dumps(dict(s.cfg,clouds=wrong)))
+    assert b'200 OK' in request('/make',post=json.dumps(dict(s.cfg,amount=16,clouds=[second,main])))
+    assert s.cfg['clouds']==[main,second]
+    s.run_job(s.pending.copy())
+    assert s.status['total']==4 and s.state['used']==4
+    assert b'200 OK' in album('albumRename',id=second,name='Jarig') and s.library[second]['name']=='Jarig'
+    assert b'400 Bad Request' in album('albumRename',id='onbekend',name='x') and b'400 Bad Request' in album('albumRemove',id=[])
+    # Een onbereikbaar album laat de reeks staan, behalve bij een nieuwe opdracht.
+    # An unreachable album keeps the slideshow, unless a new one is requested.
+    stamp=s.state['stamp'];kept=albums.pop(old)
+    s.refresh();assert s.state['stamp']==stamp and 'Jarig' in s.status['message'] and s.counts[second]==-1 and len(s.catalog)==3
+    s.refresh(True);assert s.state['stamp']>stamp and s.state['used']==3 and not s.status['message']
+    albums[old]=kept
+    s.refresh();assert s.state['used']==4
+    # Verwijderen haalt alleen dat album weg. / Removing takes away that album only.
+    assert b'200 OK' in album('albumRemove',id=second) and s.pending['action']=='albums'
+    assert list(s.library)==[main]==s.cfg['clouds'] and s.read_settings()['clouds']==[main]
+    s.run_job(s.pending.copy())
+    assert s.state['used']==3 and old.encode() not in s.ALBUMS.read_bytes()
+    stamp=s.state['stamp']
+    album('albumRemove',id=main);s.run_job(s.pending.copy())
+    assert s.state['stamp']==stamp and s.status['message'].startswith('Voeg') and not s.library
+    album('albumAdd',name='Reizen',link='https://photos.icloud.com/shared/album/'+t);s.run_job(s.pending.copy())
+    assert s.status['message'].startswith('Kies') and s.state['stamp']==stamp
+    s.trigger.clear();s.pending.clear();s.cfg=dict(s.cfg,amount=1,clouds=list(s.library))
+print('Meerdere albums, namen, samenvoegen en verwijderen OK / Several albums OK')
 # An oversized replacement never touches current output, even after staging starts.
 baseline={p.name:p.read_bytes() for p in g.OUT.glob('*.jpg')}
 disk.configure(dict(disk.DEFAULTS,total=1))
