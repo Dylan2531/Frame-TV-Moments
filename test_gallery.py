@@ -52,11 +52,44 @@ for name in designs.DESIGNS:
             with patch.object(designs,'load',wraps=designs.load) as loaded:
                 assert designs.paint(name,odd[:n],'#191b1c',36*seed,320,seed).size==(320,180)
                 assert {c.args[0]['id'] for c in loaded.call_args_list}=={p['id'] for p in odd[:n]}
-for p in odd:p['path'].unlink()
 mix=dict(g.DEFAULT,layout='Afwisselend')
 with patch.object(designs,'paint') as drawn:
     for _ in designs.DESIGNS:g.paint([(pool[0],None)],'white',mix)
     assert sorted(c.args[0] for c in drawn.call_args_list)==sorted(designs.DESIGNS)
+# Een of twee foto's wisselen, de rest blijft op zijn plek. / One or two photos change, the rest stays put.
+# De volgorde van bestanden verschilt per systeem, dus kies foto's op vorm. / File order differs per system, so pick by shape.
+square=[p for p in pool if p['ratio']==1]
+for choice,queued in [(c,q) for c in (square[:60],pool[:60]) for q in (True,False)]:
+    config=dict(g.DEFAULT,counts=[5]);history={}
+    if queued:config['_queue']=choice.copy()
+    plan,recent=g.choose(choice,history,config,{})
+    group=[p for p,_ in plan]
+    scene=dict(photos=group,slots=[p['ratio'] for p in group],left=set(range(5)))
+    seen={p['id'] for p in group};steps=[]
+    while True:
+        before=group.copy()
+        count=g.swap(choice,history,config,scene,recent)
+        if not count:break
+        places=[i for i in range(5) if group[i] is not before[i]]
+        assert len(places)==count and count in (1,2)
+        for i in places:
+            assert group[i]['id'] not in seen and abs(g.math.log(group[i]['ratio']/scene['slots'][i]))<=.3
+            seen.add(group[i]['id'])
+        assert recent['ids']==[p['id'] for p in group]
+        steps.append(places)
+    # Zonder passende foto volgt eerder een nieuwe collage. / Without a fitting photo a new collage follows sooner.
+    done=sum(steps,[])
+    assert len(done)==len(set(done)) and (len(done)==5 or any(p['ratio']!=1 for p in choice))
+assert g.swap(pool,{},dict(g.DEFAULT),dict(photos=pool[:1],slots=[1],left={0}),{})==0
+from PIL import ImageChops
+for name in designs.DESIGNS:
+    first=[dict(p,shape=p['ratio']) for p in odd[1:6]]
+    second=first.copy();second[2]=dict(odd[0],ratio=first[2]['ratio'],shape=odd[0]['ratio'])
+    a,b=[designs.paint(name,photos,'#ffffff',36,320,7) for photos in (first,second)]
+    changed=ImageChops.difference(a,b).convert('L').point(lambda v:255 if v>40 else 0).histogram()[255]/(320*180)
+    assert .01<changed<(1 if name=='Blikvanger' else .7),(name,changed)
+for p in odd:p['path'].unlink()
+print('Foto voor foto wisselen OK / Changing photo by photo OK')
 print(len(g.LAYOUTS),'lay-outs, elke foto zichtbaar / layouts, every photo used OK')
 s.cfg.update(amount=4)
 s.refresh()
@@ -72,21 +105,51 @@ s.refresh()
 assert len(list(g.OUT.glob('*.jpg')))==2
 print('Beeld, rotatie en opslag OK / 4K, output rotation, caching and empty directory OK')
 import io,json
-s.auth=b'Basic abc'
+s.sessions.start('geheim-testwachtwoord')
+session=s.sessions.cookie(False).split(';')[0]
 class Socket:
     def __init__(self,body):
         self.body=io.BytesIO(body)
         self.out=io.BytesIO()
     def makefile(self,*args):return self.body
     def sendall(self,b):self.out.write(b)
-def request(path,auth=True,post=None):
+def request(path,auth=True,post=None,extra=''):
     raw=('GET' if post is None else 'POST')+' '+path+' HTTP/1.0\r\n'
-    if auth:raw+='Authorization: Basic abc\r\n'
+    if auth:raw+='Cookie: other=1; '+(session if auth is True else auth)+'\r\n'
+    raw+=extra
     if post is not None:raw+='X-Frame: 1\r\nContent-Length: '+str(len(post))+'\r\n'
     sock=Socket((raw+'\r\n'+(post or '')).encode())
     s.App(sock,('127.0.0.1',1),None)
     return sock.out.getvalue()
-assert b'401 Unauthorized' in request('/',False)
+assert b'303 See Other' in request('/',False) and b'Location: /login' in request('/',False)
+assert b'401 Unauthorized' in request('/state',False) and b'WWW-Authenticate' not in request('/state',False)
+page=request('/login',False)
+assert b'200 OK' in page and b'type="password"' in page and b'id="hero"' not in page
+manifest=json.loads(request('/app.webmanifest',False).split(b'\r\n\r\n',1)[1])
+assert manifest['display']=='standalone'
+for icon in manifest['icons']:
+    with Image.open(io.BytesIO(request(icon['src'],False).split(b'\r\n\r\n',1)[1])) as im:assert '%dx%d'%im.size==icon['sizes']
+assert b'text/javascript' in request('/sw.js',False)
+signin=lambda word,extra='':request('/login',False,'username=frame&password='+word,extra)
+answer=signin('geheim-testwachtwoord')
+assert b'Location: /\r\n' in answer and b'HttpOnly; SameSite=Lax\r\n' in answer
+fresh=answer.split(b'Set-Cookie: ')[1].split(b';')[0].decode()
+assert b'200 OK' in request('/state',fresh)
+assert b'; Secure' in signin('geheim-testwachtwoord','X-Forwarded-Proto: https\r\n')
+assert b'Max-Age=0' in request('/logout',post='x') and b'401 Unauthorized' in request('/logout',False,'x')
+expires=int(session.split('=')[1].split('.')[0])
+for wrong in (session[:-1]+('0' if session[-1]!='0' else '1'),session.replace(str(expires),str(expires+1)),'frame_session=','frame_session=9.é'):
+    assert b'401 Unauthorized' in request('/state',wrong)
+with patch.object(s.sessions.time,'time',return_value=expires+1):assert not s.sessions.valid(session)
+for n in range(5):assert b'error=wrong' in signin('onjuist%E9')
+assert b'error=wait' in signin('geheim-testwachtwoord') and b'200 OK' in request('/state')
+assert s.sessions.attempt('192.168.1.9','geheim-testwachtwoord')=='ok'
+s.sessions.failures.clear()
+s.sessions.start('ander-testwachtwoord')
+assert b'401 Unauthorized' in request('/state')
+s.sessions.start('geheim-testwachtwoord')
+assert b'200 OK' in request('/state')
+print('Aanmelden, afmelden en app-bestanden OK / Sign-in, sign-out and app files OK')
 assert b'Frame TV Moments' in request('/')
 assert b'200 OK' in request('/state')
 assert b'image/jpeg' in request('/frame-001.jpg')
@@ -103,16 +166,19 @@ assert s.state['guest']==ids and [x['n'] for x in s.state['slides']]==[1,1]
 stamp=s.state['stamp'];s.refresh();assert stamp==s.state['stamp']
 assert b'400 Bad Request' in request('/control',post='{"action":"show"}')
 assert b'400 Bad Request' in request('/control',post=json.dumps(dict(action='guest',ids=ids,guestMax=7)))
-selected=list(s.catalog)[:11]
+selected=[key for key,p in s.catalog.items() if p['ratio']==1][:11]
 assert b'200 OK' in request('/control',post=json.dumps(dict(action='guest',ids=selected,guestMax=5)))
 with patch.object(s,'paint',wraps=g.paint) as rendered:
     s.run_job(s.pending.copy());s.pending.clear();s.trigger.clear()
     actual=[photo['id'] for call in rendered.call_args_list for photo,box in call.args[0]]
-    assert sorted(actual)==sorted(selected)
+    assert set(actual)==set(selected) and s.state['used']==11
+    fresh=sum(slide.get('changed',slide['n']) for slide in s.state['slides'])
+    assert fresh==11 and any('changed' in slide for slide in s.state['slides'])
 assert all(2<=slide['n']<=5 for slide in s.state['slides'])
 stamp=s.state['stamp'];s.refresh();assert stamp==s.state['stamp'] and s.state['guestMax']==5
+s.cfg.update(gradual=False)
 s.run_job(dict(action='resume',ids=[]))
-assert not s.state['guest'] and s.status['result']=='local'
+assert not s.state['guest'] and not any('changed' in slide for slide in s.state['slides']) and s.status['result']=='local'
 import frame_tv as ft
 from unittest.mock import Mock
 tv=s.tv
@@ -155,7 +221,87 @@ with patch.object(ft,'device',return_value=('testtv','on')) as info,patch.object
     assert art.upload.call_count==len(s.state['slides'])
     art.rotation.return_value=dict(value='3')
     s.run_job(dict(action='duration',duration='3min'))
-    assert tv.config['duration']=='3min'
+    assert tv.config['duration']=='3min' and tv.wait()==ft.POLL
+    assert b'400 Bad Request' in request('/control',post='{"action":"duration","duration":"10s"}')
+    # 30 seconden en 1 minuut wisselt de app zelf. / The app itself drives 30 seconds and 1 minute.
+    slides=[dict(file=f'frame-{i:03}.jpg',fileHash=f'd{i}') for i in range(1,5)]
+    registry={f'MY_R{i}':dict(digest=f'd{i}',thumb='') for i in range(1,5)}
+    real_load=ft.load
+    clock=[1000.]
+    with patch.object(ft,'load',side_effect=lambda p,d:registry if 'tv-art-' in p.name else real_load(p,d)),\
+         patch.object(ft.time,'monotonic',side_effect=lambda:clock[0]),patch.object(tv,'sync'):
+        art.rotation.reset_mock()
+        art.rotation.return_value=dict(value='off')
+        for value,seconds in (('30s',30),('1min',60)):
+            s.run_job(dict(action='duration',duration=value))
+            assert tv.config['duration']==value and tv.notice=='ownInterval'
+            assert art.rotation.call_args.args[1]=='off'
+            art.select_image.reset_mock()
+            end=clock[0]+seconds*8
+            shown=[]
+            while clock[0]<end:
+                before=art.select_image.call_count
+                tv.run('poll',slides,{})
+                if art.select_image.call_count>before:shown.append((clock[0],tv.current_id))
+                assert 0<tv.wait()<=ft.POLL
+                clock[0]+=tv.wait()
+            assert len(shown)==8 and all(b[0]-a[0]==seconds for a,b in zip(shown,shown[1:]))
+            assert [cid for _,cid in shown[:4]]==[cid for _,cid in shown[4:]] and len({cid for _,cid in shown[:4]})==4
+        tv.config['shuffle']=True
+        tv.queue=[]
+        order=[]
+        for _ in range(40):
+            clock[0]+=60
+            tv.run('poll',slides,{})
+            order.append(tv.current_id)
+        assert all(a!=b for a,b in zip(order,order[1:])) and set(order)==set(registry)
+        tv.config['shuffle']=False
+        # Bij geleidelijke collages bewaakt de app de volgorde, ook bij langere tijden.
+        # With gradual collages the app keeps the order, at longer intervals too.
+        steps=[dict(slide,changed=1) if i in (1,3) else slide for i,slide in enumerate(slides)]
+        art.rotation.return_value=dict(value='3')
+        s.run_job(dict(action='duration',duration='3min'))
+        assert tv.config['driver']=='tv' and tv.own_interval() is None
+        art.rotation.return_value=dict(value='off')
+        for shuffle in (False,True):
+            tv.config['shuffle']=shuffle
+            tv.queue=[]
+            order=[]
+            for _ in range(24):
+                clock[0]+=180
+                tv.run('poll',steps,{})
+                order.append(tv.current_id)
+            assert tv.config['driver']=='app' and tv.own_interval()==180 and set(order)==set(registry)
+            for a,b in zip(order,order[1:]):
+                assert b not in ('MY_R2','MY_R4') or a=='MY_R'+str(int(b[-1])-1),order
+        tv.config['shuffle']=False
+        # Uitgezet: de tv neemt het weer over, tenzij hij weigert. / Turned off: the TV takes over again, unless it refuses.
+        art.rotation.return_value=dict(value='off')
+        tv.run('poll',slides,{})
+        assert tv.config['driver']=='app' and tv.refused and tv.mode=='art'
+        tv.refused=False
+        art.rotation.return_value=dict(value='3')
+        tv.run('poll',slides,{})
+        assert tv.config['driver']=='tv' and tv.own_interval() is None
+        art.rotation.return_value=dict(value='off')
+        s.run_job(dict(action='duration',duration='1min'))
+        # Nooit wisselen als er tv wordt gekeken. / Never change slides while someone is watching.
+        clock[0]+=60
+        art.select_image.reset_mock()
+        art.get_artmode.return_value='off'
+        tv.run('poll',slides,{})
+        assert tv.wait()==ft.POLL
+        art.get_artmode.side_effect=['on','off']
+        s.state,normal_state=dict(s.state,slides=slides),s.state
+        s.operate_tv('poll',{})
+        s.state=normal_state
+        art.select_image.assert_not_called()
+        art.get_artmode.side_effect=None
+        art.get_artmode.return_value='on'
+    art.get_current.return_value={'content_id':'MY_PERSONAL'}
+    art.rotation.return_value=dict(value='3')
+    s.run_job(dict(action='duration',duration='3min'))
+    assert tv.config['duration']=='3min' and tv.notice=='interval'
     wake.assert_not_called()
     info.side_effect=[('testtv','standby')]+[('testtv','on')]*20
     art.get_artmode.side_effect=['off']+['on']*20
@@ -215,10 +361,17 @@ with patch.object(icloud,'fetch',side_effect=pages) as call:
     assert normal[0]['date']=='2021-12-24' and call.call_count==3
 with patch.object(icloud,'fetch',side_effect=[{'photos':[{'photoGuid':'p','derivatives':{'x':{'checksum':'z','width':5,'height':5}}}]},{'items':{'z':{'url_location':{'url':'https://cdn.icloud.com/test'}}}}]):
     assert icloud.legacy(old)['p'][2].endswith('/test')
-s.trigger.clear()
-assert b'200 OK' in request('/make',post=json.dumps(dict(g.DEFAULT,source='icloud',link='https://photos.icloud.com/shared/album/'+t)))
-assert t.encode() not in request('/state')
-assert s.read_settings()['source']=='icloud' and (g.DATA/'album.key').read_text()==t
+# De ene link van eerdere versies wordt een album met naam. / The single link of earlier versions becomes a named album.
+g.save(g.DATA/'settings.json',{k:v for k,v in dict(g.DEFAULT,source='icloud').items() if k!='clouds'})
+(g.DATA/'album.key').write_text(t)
+s.load_library();s.cfg=s.read_settings()
+assert [(a['name'],a['key']) for a in s.library.values()]==[('Mijn iCloud-album',t)]
+assert s.cfg['source']=='icloud' and s.cfg['clouds']==list(s.library) and not (g.DATA/'album.key').exists()
+s.load_library();assert len(s.library)==1
+main=s.cfg['clouds'][0]
+s.trigger.clear();s.pending.clear()
+assert b'200 OK' in request('/make',post=json.dumps(s.cfg))
+assert t.encode() not in request('/state') and b'Mijn iCloud-album' in request('/state')
 with patch.object(icloud,'fetch',side_effect=pages+[buf.getvalue()]):
     s.refresh()
     assert s.state['used']==1
@@ -234,19 +387,20 @@ assert b'400 Bad Request' in guest_request('https://example.com/album')
 assert b'200 OK' in guest_request('https://www.icloud.com/sharedalbum/#'+old)
 import storage as disk
 def fixture(j,kind='guest'):
-    return dict(id=g.hashlib.sha256(str(j).encode()).hexdigest(),album='fixture',kind=kind,
+    return dict(id=g.hashlib.sha256(str(j).encode()).hexdigest(),same=str(j),album='fixture',kind=kind,
                 date='',name=str(j)+'.jpg',url='https://cdn.icloud.com/test')
 def demo(photo):
     stream=BytesIO()
     Image.new('RGB',(90,130),tuple(bytes.fromhex(photo['id'][:6]))).save(stream,'JPEG')
     return stream.getvalue()
 guest_photos=[fixture(i) for i in range(8)]
+s.counts[main]=1
 with patch.object(icloud,'listing',return_value=guest_photos) as fetch,patch.object(icloud,'download',side_effect=demo) as download:
     s.run_job(s.pending.copy());s.pending.clear();s.trigger.clear()
     assert fetch.call_args.args[:2]==(old,'guest')
     assert s.state['guestCloud'] and s.state['guestAll'] and s.state['used']==8
     assert len(s.state['slides'])<8 and s.guest_key.read_text()==old
-    assert old.encode() not in request('/state') and (g.DATA/'album.key').read_text()==t
+    assert old.encode() not in request('/state') and s.library[main]['key']==t
     guest_photos.append(fixture(8))
     s.run_job(dict(action='sync'))
     assert download.call_count==9
@@ -295,7 +449,77 @@ with patch.object(icloud,'listing',return_value=[fixture(i,'cloud') for i in ran
     s.cfg.update(amount=1,counts=[5])
     s.refresh(True)
     assert 2<=get.call_count==s.state['used']<=5
+# Een iPhone-JPEG met extra beeld werkt; een kapotte foto houdt de rest niet tegen.
+# An iPhone JPEG with an extra image works; a broken photo never stops the others.
+def mpo():
+    stream=BytesIO();im=Image.new('RGB',(90,130),'red')
+    im.save(stream,'MPO',save_all=True,append_images=[im.resize((45,65))])
+    return stream.getvalue()
+album=[dict(fixture(j,'cloud'),url=str(j)) for j in range(700,711)]
+def body(url):
+    return b'broken' if url in ('700','705') else mpo() if url=='703' else demo(fixture(int(url)))
+for seasonal in (True,False):
+    for limit in (1,5):
+        s.cfg.update(amount=16,counts=[limit],seasonal=seasonal,layout='Zwevend')
+        with patch.object(icloud,'listing',return_value=album),patch.object(icloud,'fetch',side_effect=body):s.refresh(True)
+        assert s.state['used']==9 and s.status['bad']==2 and not s.status['message']
+        assert sum(x['n'] for x in s.state['slides'])>=9 and all(x['n'] for x in s.state['slides'])
+stamp=s.state['stamp']
+broken=[dict(fixture(j,'cloud'),url='700') for j in range(720,725)]
+with patch.object(icloud,'listing',return_value=broken),patch.object(icloud,'fetch',side_effect=body):s.refresh(True)
+assert s.state['stamp']==stamp and 'Geen leesbare' in s.status['message']
+s.cfg.update(amount=1,counts=[5],seasonal=True,layout='Strak')
 print('Opslaglimieten, selectieve downloads, bronbescherming en opruimen OK')
+# Meerdere albums op naam / Several named albums
+def album(action,**kw):
+    s.trigger.clear();s.pending.clear()
+    return request('/control',post=json.dumps(dict(action=action,**kw)))
+state_now=lambda:json.loads(request('/state').split(b'\r\n\r\n',1)[1])
+kids='https://www.icloud.com/sharedalbum/#'+old
+for bad,reason in [(dict(name=' ',link=kids),b'name'),(dict(name='mijn ICLOUD-album',link=kids),b'taken'),(dict(name='Kids',link='https://example.com/'),b'link'),
+                   (dict(name='Kids'),b'link'),(dict(name='Kids',link='https://photos.icloud.com/shared/album/'+t),b'known')]:
+    answer=album('albumAdd',**bad)
+    assert b'400 Bad Request' in answer and answer.endswith(b'\r\n\r\n'+reason),reason
+assert b'401 Unauthorized' in request('/control',False,json.dumps(dict(action='albumAdd',name='Kids',link=kids)))
+assert b'200 OK' in album('albumAdd',name=' Kids  2026 ',link=kids) and s.pending['action']=='count'
+second=next(i for i in s.library if i!=main)
+assert g.load(s.ALBUMS,{})[second]==dict(name='Kids 2026',key=old) and s.cfg['clouds']==[main]
+shared=[dict(fixture(j,'cloud')) for j in (800,801,802)]
+# Dezelfde foto in twee albums telt een keer. / A photo in two albums counts once.
+albums={t:shared,old:[dict(fixture(803,'cloud')),dict(shared[0],id='f'*64)]}
+stamp=s.state['stamp']
+with patch.object(icloud,'listing',side_effect=lambda key,kind:albums[key]) as fetch,patch.object(icloud,'download',side_effect=demo):
+    s.run_job(s.pending.copy())
+    assert s.counts[second]==2 and s.state['stamp']==stamp and [c.args[0] for c in fetch.call_args_list]==[old]
+    assert {a['name']:a['photos'] for a in state_now()['clouds']}['Kids 2026']==2
+    s.trigger.clear();s.pending.clear()
+    for wrong in ([],['onbekend'],[main,main],'x'):
+        assert b'400 Bad Request' in request('/make',post=json.dumps(dict(s.cfg,clouds=wrong)))
+    assert b'200 OK' in request('/make',post=json.dumps(dict(s.cfg,amount=16,clouds=[second,main])))
+    assert s.cfg['clouds']==[main,second]
+    s.run_job(s.pending.copy())
+    assert s.status['total']==4 and s.state['used']==4
+    assert b'200 OK' in album('albumRename',id=second,name='Jarig') and s.library[second]['name']=='Jarig'
+    assert b'400 Bad Request' in album('albumRename',id='onbekend',name='x') and b'400 Bad Request' in album('albumRemove',id=[])
+    # Een onbereikbaar album laat de reeks staan, behalve bij een nieuwe opdracht.
+    # An unreachable album keeps the slideshow, unless a new one is requested.
+    stamp=s.state['stamp'];kept=albums.pop(old)
+    s.refresh();assert s.state['stamp']==stamp and 'Jarig' in s.status['message'] and s.counts[second]==-1 and len(s.catalog)==3
+    s.refresh(True);assert s.state['stamp']>stamp and s.state['used']==3 and not s.status['message']
+    albums[old]=kept
+    s.refresh();assert s.state['used']==4
+    # Verwijderen haalt alleen dat album weg. / Removing takes away that album only.
+    assert b'200 OK' in album('albumRemove',id=second) and s.pending['action']=='albums'
+    assert list(s.library)==[main]==s.cfg['clouds'] and s.read_settings()['clouds']==[main]
+    s.run_job(s.pending.copy())
+    assert s.state['used']==3 and old.encode() not in s.ALBUMS.read_bytes()
+    stamp=s.state['stamp']
+    album('albumRemove',id=main);s.run_job(s.pending.copy())
+    assert s.state['stamp']==stamp and s.status['message'].startswith('Voeg') and not s.library
+    album('albumAdd',name='Reizen',link='https://photos.icloud.com/shared/album/'+t);s.run_job(s.pending.copy())
+    assert s.status['message'].startswith('Kies') and s.state['stamp']==stamp
+    s.trigger.clear();s.pending.clear();s.cfg=dict(s.cfg,amount=1,clouds=list(s.library))
+print('Meerdere albums, namen, samenvoegen en verwijderen OK / Several albums OK')
 # An oversized replacement never touches current output, even after staging starts.
 baseline={p.name:p.read_bytes() for p in g.OUT.glob('*.jpg')}
 disk.configure(dict(disk.DEFAULTS,total=1))
@@ -321,12 +545,14 @@ assert {p['path'].parent.name for p in found if p['path'].name=='weg.jpg'}=={'#z
 print('Prullenbak en systeemmappen overgeslagen / Recycle bin and system folders skipped OK')
 # De tv-controle laat de bediening vrij en verliest geen opdracht. / A slow TV check keeps the controls available.
 import threading
-polling,release,finished=threading.Event(),threading.Event(),threading.Event()
+polling,counting,release,finished=(threading.Event() for _ in range(4))
 jobs=[]
 def slow(job):
     jobs.append(job.get('action'))
     if jobs[-1]=='poll':
         polling.set();release.wait(10)
+    if jobs[-1]=='count':
+        counting.set();release.wait(10)
     if jobs[-1]=='make':finished.set()
     if jobs[-1]=='sync':
         assert b'409 Conflict' in request('/control',post='{"action":"sync"}')
@@ -339,6 +565,16 @@ with patch.object(s.tv,'config',dict(host='192.168.1.55')),patch.object(s,'run_j
     assert b'200 OK' in request('/make',post=json.dumps(g.DEFAULT))
     assert state_now()['busy'] and 'make' not in jobs
     assert b'409 Conflict' in request('/make',post=json.dumps(g.DEFAULT))
+    release.set()
+    assert finished.wait(10)
+    # Albums achter elkaar toevoegen kan tijdens het tellen. / Albums can be added back to back while counting.
+    release.clear()
+    while state_now()['busy']:threading.Event().wait(.01)
+    for name,code in (('Een','B12eenalbum'),('Twee','B12tweealbum'),('Drie','B12driealbum')):
+        assert b'200 OK' in request('/control',post=json.dumps(dict(action='albumAdd',name=name,link='https://www.icloud.com/sharedalbum/#'+code)))
+        assert counting.wait(10) and not state_now()['busy']
+    finished.clear()
+    assert b'200 OK' in request('/make',post=json.dumps(g.DEFAULT)) and state_now()['busy']
     release.set()
     assert finished.wait(10)
 print('Bediening tijdens tv-controle / Controls during TV check OK')

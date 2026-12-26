@@ -2,14 +2,48 @@
 
 ## 1.2 · develop
 
+### Foto voor foto wisselen / Photo by photo
+
+- Per wissel komen er één of twee nieuwe foto's in de collage. De rest blijft op zijn plek. Zijn alle foto's een keer vervangen, dan volgt een nieuwe collage. Zo gaat de app rustiger door je foto's. Uitzetten kan bij **Reeks**. De app bepaalt hierbij de volgorde op de tv, dus laat de NAS aanstaan. / Each change brings one or two new photos into the collage while the rest stays put. Once every photo has been replaced, a new collage follows, so your photos last longer. Turn it off under **Slideshow**. The app controls the order on the TV, so keep the NAS running.
+
+### Meerdere gedeelde albums / Several shared albums
+
+- Bewaar tot 30 gedeelde iCloud-albums met een eigen naam en vink aan welke je wilt tonen. Een foto die in meer gekozen albums staat, telt één keer mee als Apple hem als hetzelfde bestand herkent. Verwijderen vraagt bevestiging met de naam erbij. Je bestaande link blijft werken en heet eerst **Mijn iCloud-album**. / Keep up to 30 named shared iCloud albums and tick the ones to show. A photo in several chosen albums counts once if Apple reports the same file. Removing asks for confirmation and shows the name. Your existing link keeps working and starts out as **Mijn iCloud-album**.
+
+### Kortere wisseltijden / Shorter intervals
+
+- Kies ook 30 seconden of 1 minuut als wisseltijd. De tv kan zelf niet korter dan 3 minuten, dus bij deze tijden wisselt de app de collages. Laat de NAS daarvoor aanstaan. / You can now pick 30 seconds or 1 minute. The TV offers nothing below 3 minutes, so the app changes the slides itself at these intervals. Keep the NAS running.
+
 ### Nieuwe lay-outs / New layouts
 
 - Kies onder **Lay-out** uit Plakboek (standaard), Zwevend, Mozaïek, Vormen, Diagonaal, Blikvanger en Raster (de vorige stijl). Met Afwisselend krijgt elke collage een andere lay-out. Bij bijwerken maakt de app een nieuwe reeks in de plakboekstijl.
 - Choose Scrapbook (default), Floating, Mosaic, Shapes, Diagonal, Spotlight or Grid (the previous style) under **Layout**. Mix it up gives every slide a different layout. Updating generates a new scrapbook set.
 
+### Kant-en-klare image / Prebuilt image
+
+- GitHub bouwt bij elke wijziging op `main` een image voor de NAS. Met `compose.image.yaml` hoeft de NAS niets meer te bouwen. / GitHub builds an image for the NAS on every change to `main`. With `compose.image.yaml` the NAS no longer builds anything.
+
+### Rustigere bediening / Calmer interface
+
+- De opslagknop blijft in beeld, meldt niet-opgeslagen wijzigingen en laat je ze ongedaan maken. / The save button stays in view, flags unsaved changes and lets you undo them.
+- Televisie koppelen staat voorop zolang er geen tv is. Daarna toont hetzelfde blok de status, de bediening en de wisseltijd. / Pairing comes first until a TV is linked. The same card then shows status, controls and interval.
+- Instellingen zijn gegroepeerd in Foto's, Collage en Reeks. Achtergronden kies je op kleur. / Settings are grouped into Photos, Collage and Slideshow. Pick backgrounds by colour.
+- Fouten, voortgang en een lege reeks hebben elk een eigen uitleg. Een foute visitelink blijft staan zodat je hem kunt verbeteren. / Errors, progress and an empty slideshow are explained separately. An invalid guest link stays in place so you can fix it.
+- Foutmeldingen blijven staan tot je iets wijzigt of opnieuw probeert, en zoeken naar foto's meldt het als er niets nieuws is. / Errors stay until you edit or retry, and checking for photos tells you when nothing is new.
+- Op de telefoon kun je door het voorbeeld vegen. / Swipe through the preview on your phone.
+
+### Inloggen en telefoon-app / Sign-in and phone app
+
+- Een eigen inlogpagina vervangt het browservenster. Je vult alleen het wachtwoord in en blijft 90 dagen ingelogd. Uitloggen staat onder de fotoreeks. / A sign-in page replaces the browser prompt. Enter only the password and stay signed in for 90 days. Sign out below the slideshow.
+- Zet de app op het beginscherm van je telefoon. [Android vereist HTTPS voor een volledige installatie](INSTALL.md#inloggen-en-op-je-telefoon-zetten). / Add the app to your phone's home screen. Full installation on Android requires HTTPS.
+- `compose.https.yaml` geeft de app via Tailscale een HTTPS-adres. Daarna verschijnt **App installeren** onder de fotoreeks. / `compose.https.yaml` gives the app an HTTPS address through Tailscale. **Install app** then appears below the slideshow.
+- Scripts die HTTP Basic gebruikten, moeten nu aanmelden via `/login`. / Scripts that used HTTP Basic must now sign in through `/login`.
+
 ### Opgelost / Fixed
 
+- JPEG’s met een extra beeld erin (MPO), zoals iPhones die maken, werken nu ook uit iCloud. Een onleesbare foto wordt overgeslagen en stopt niet langer de hele reeks. Het Docker-logboek toont waar een fout optrad. / JPEGs with an embedded extra image (MPO), as written by iPhones, now work from iCloud. An unreadable photo is skipped instead of stopping the whole set. The Docker log shows where an error occurred.
 - De app slaat prullenbak- en systeemmappen zoals `#recycle` en `@eaDir` over, ook in submappen. / Recycle bins and system folders such as `#recycle` and `@eaDir` are skipped, including nested ones.
+- De Docker-build werkt ook als de NAS uitgepakte bestanden alleen voor de eigenaar leesbaar maakt. / The Docker build also works when the NAS makes extracted files readable by their owner only.
 - De knoppen blijven bruikbaar tijdens de periodieke tv-controle. Een opdracht start zodra de controle klaar is. / Controls stay available during the periodic TV check. Commands run as soon as it finishes.
 
 ### Zelfstandige NAS-versie

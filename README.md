@@ -14,9 +14,9 @@ Maak 4K-collages voor Samsung The Frame met foto's van je NAS of een gedeeld iCl
 | Volledige app testen | [OrbStack-test](TESTING.md#nederlands) | Mac met OrbStack, 24 meegeleverde testbeelden |
 | Alleen collages proberen | [Offline demo](TESTING.md#offline-testen--offline-testing) | Een browser en het uitgepakte HTML-bestand |
 
-Je kunt de app zonder Mac of Home Assistant op je NAS draaien. **Nu synchroniseren** controleert de bron direct en werkt een gekoppelde tv alleen bij in Art Mode. Alleen **Nu tonen op tv** mag de tv wekken of het kijken onderbreken. [Lees hoe je de tv koppelt](INSTALL.md#2-samsung-the-frame-rechtstreeks-koppelen).
+Je kunt de app zonder Mac of Home Assistant op je NAS draaien. **Nu synchroniseren** (zonder tv: **Nieuwe foto's zoeken**) controleert de bron direct en werkt een gekoppelde tv alleen bij in Art Mode. Alleen **Nu tonen op tv** mag de tv wekken of het kijken onderbreken. [Lees hoe je de tv koppelt](INSTALL.md#2-samsung-the-frame-rechtstreeks-koppelen).
 
-Met **Visite** kies je maximaal 60 foto's of een tijdelijk iCloud-album. Toon losse beelden of laat de app het aantal foto's per collage variëren tot het gekozen maximum. **Normale reeks hervatten** gebruikt weer je eigen instellingen.
+Met **Foto's voor visite** kies je maximaal 60 foto's of een tijdelijk iCloud-album. Toon losse beelden of laat de app het aantal foto's per collage variëren tot het gekozen maximum. **Normale reeks hervatten** gebruikt weer je eigen instellingen.
 
 ### Lokaal netwerk
 
@@ -26,7 +26,7 @@ De webapp, beeldverwerking en tv-bediening draaien lokaal. Alleen voor iCloud-al
 
 Gebruik de uitgepakte develop-ZIP of maak vanuit de projectmap met `python3 package_nas.py` een apart pakket. `Frame-TV-Moments-NAS.zip` bevat de installatiebestanden en lege gegevensmappen. Het bevat geen eigen foto's, wachtwoorden of OrbStack-script.
 
-Volg de [NAS-installatie](INSTALL.md#1-nas). Voor een lokale bron kies je **Map op de NAS**. Liever iCloud? Maak een gedeeld iCloud-album met een openbare link. Plak de link eenmalig in de webapp en kies **Opslaan en reeks maken**. De NAS controleert het album elk kwartier, ook als je Mac uitstaat. Iedereen met de link kan het album bekijken. De NAS synchroniseert zelf met de gekoppelde tv in Art Mode.
+Volg de [NAS-installatie](INSTALL.md#1-nas). Voor een lokale bron kies je **Map op de NAS**. Liever iCloud? Maak een gedeeld iCloud-album met een openbare link. Voeg de link met een naam toe in de webapp, vink de albums aan die je wilt tonen en kies **Opslaan en reeks maken**. De NAS controleert de albums elk kwartier, ook als je Mac uitstaat. Iedereen met de link kan het album bekijken. De NAS synchroniseert zelf met de gekoppelde tv in Art Mode.
 
 ### Optioneel testen met OrbStack
 
@@ -36,7 +36,7 @@ Installeer [OrbStack](https://orbstack.dev/), open de app en wacht tot Docker ac
 bash Mac/Test.command
 ```
 
-Het script bouwt de app, maakt 24 testbeelden en controleert de aanmelding en voorvertoning. Na een geslaagde test opent [de lokale testomgeving](http://127.0.0.1:8789). Log in als **frame** met het testwachtwoord uit Terminal. Alles staat apart in `.test/`. Gebruik hier alleen testbeelden. De test heeft geen koppeling met je tv nodig.
+Het script bouwt de app, maakt 24 testbeelden en controleert de aanmelding en voorvertoning. Na een geslaagde test opent [de lokale testomgeving](http://127.0.0.1:8789). Log in met het testwachtwoord uit Terminal. Alles staat apart in `.test/`. Gebruik hier alleen testbeelden. De test heeft geen koppeling met je tv nodig.
 
 - Stoppen kan met `bash Mac/Test.command stop`. Je testinstellingen blijven bewaard.
 - Bekijk fouten met `bash Mac/Test.command logs`. Bij problemen met de Docker-socket controleer je eerst `docker --context orbstack info`.
@@ -49,7 +49,7 @@ Create 4K collages for Samsung The Frame from NAS photos or a shared iCloud albu
 
 ### Standalone NAS
 
-Follow the [NAS setup](INSTALL.md#nas-installation). Paste the public shared iCloud album link in the web app. The NAS checks for changes every 15 minutes without a Mac. Anyone with the link can view the album.
+Follow the [NAS setup](INSTALL.md#nas-installation). Add one or more public shared iCloud albums by name in the web app and tick the ones to show. The NAS checks for changes every 15 minutes without a Mac. Anyone with the link can view the album.
 
 For a local library, choose the NAS folder instead. Run `python3 package_nas.py` in the repository to build `Frame-TV-Moments-NAS.zip` with empty data folders. Use the full repository for OrbStack or the [offline demo](TESTING.md#offline-testen--offline-testing).
 
@@ -63,7 +63,7 @@ Install and open [OrbStack](https://orbstack.dev/). Wait for Docker to start. Ex
 bash Mac/Test.command
 ```
 
-The script builds the app, creates 24 sample images and checks authentication and preview access. After a successful test it opens [the local test site](http://127.0.0.1:8789). Sign in as **frame** with the test password printed in Terminal. Files are isolated in `.test/`. Use sample images only. No TV connection is required.
+The script builds the app, creates 24 sample images and checks authentication and preview access. After a successful test it opens [the local test site](http://127.0.0.1:8789). Sign in with the test password printed in Terminal. Files are isolated in `.test/`. Use sample images only. No TV connection is required.
 
 - Stop with `bash Mac/Test.command stop`. Settings are preserved.
 - Check errors with `bash Mac/Test.command logs`. For socket errors, check `docker --context orbstack info` first.
@@ -81,6 +81,9 @@ The script builds the app, creates 24 sample images and checks authentication an
 | index.html, server.py | Beheer, planning en voorvertoningen | UI, scheduling and previews |
 | frame_tv.py, art_protocol.py | Eigen lokale Samsung-koppeling | Local Samsung client |
 | run_local.py, local_net.py, test_network.py | Netwerkisolatie en controles | Network isolation and tests |
+| login.html, sessions.py | Inlogpagina en aanmelding | Sign-in page and sessions |
+| compose.https.yaml, tailscale/config/serve.json | HTTPS via Tailscale voor Android | HTTPS through Tailscale for Android |
+| app.webmanifest, sw.js, icon-*.png | Installeren op je telefoon | Phone installation |
 | storage.py | Opslagbudget en gecontroleerd opruimen | Storage budget and managed cleanup |
 | designs.py | Lay-outs voor de collages | Collage designs |
 | gallery.py, icloud.py | Selectie, collages en albumimport | Selection, rendering and album imports |

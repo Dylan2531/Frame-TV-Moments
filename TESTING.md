@@ -20,7 +20,7 @@ Gebruik alleen testbeelden. De mappen van OrbStack zijn gescheiden van de NAS, m
 
 | Test | Verwacht resultaat |
 | --- | --- |
-| Kies 11 beelden in Visite, zet collages aan met maximaal 5 en herlaad | Alle 11 gekozen beelden komen één keer voor. De visitestand blijft actief. |
+| Kies 11 beelden in Foto's voor visite, zet collages aan met maximaal 5 en herlaad | Alle 11 gekozen beelden komen één keer voor. De visitestand blijft actief. |
 | Hervat de normale reeks | De app gebruikt weer de oorspronkelijke bron en instellingen. |
 | Wijzig de bewaartermijn, sla op en herlaad | De nieuwe waarde blijft bewaard. Zet daarna de oude waarde terug. |
 | Maak de cache leeg in een aparte testinstallatie | Alleen gecontroleerde downloads verdwijnen. Originele foto's en de huidige collages blijven staan. |

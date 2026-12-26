@@ -1,8 +1,8 @@
 """Lokaal beheer en planning / Local administration and scheduling."""
 from gallery import *
-import icloud,storage
-import base64,hmac,io,tempfile
-from urllib.parse import urlsplit
+import icloud,sessions,storage
+import io,secrets,tempfile,traceback
+from urllib.parse import parse_qs,urlsplit
 import frame_tv
 tv=frame_tv.Television()
 catalog={}
@@ -13,21 +13,122 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 
 lock=threading.Lock()
 state=load(DATA/'state.json',dict(history={},last={},stamp=0,slides=[],note=''))
+# Gedeelde albums op naam. De link is geheim en gaat nooit naar de browser. / Named shared albums. Links never reach the browser.
+ALBUMS=DATA/'albums.json'
+MAX_ALBUMS=30
+library={}
+# Aantal foto's per album, -1 als ophalen mislukte. / Photos per album, -1 when fetching failed.
+counts={}
+
+class Refused(ValueError):
+    """The interface explains this reason to the user."""
+
+def load_library():
+    library.clear()
+    library.update(load(ALBUMS,{}))
+    # Neem de enkele link van eerdere versies over. / Adopt the single link of earlier versions.
+    old=DATA/'album.key'
+    if not old.is_file():return
+    key=old.read_text().strip()
+    ident=next((i for i,a in library.items() if a['key']==key),None)
+    if key and not ident:
+        ident=secrets.token_hex(6)
+        library[ident]=dict(name='Mijn iCloud-album',key=key)
+        save(ALBUMS,library)
+    if key:
+        stored=load(DATA/'settings.json',{})
+        if ident not in stored.get('clouds',[]):
+            save(DATA/'settings.json',{**stored,'clouds':[*stored.get('clouds',[]),ident]})
+    old.unlink()
+
+def album_name(value,ident=None):
+    if not isinstance(value,str):raise Refused('name')
+    name=' '.join(value.split())
+    if not 1<=len(name)<=60 or not name.isprintable():raise Refused('name')
+    if any(a['name'].casefold()==name.casefold() for i,a in library.items() if i!=ident):raise Refused('taken')
+    return name
+
+def change_albums(d):
+    """Add, rename or remove one album. Returns the follow-up job, if any."""
+    global cfg
+    action,ident=d['action'],d.get('id')
+    changed=library.copy()
+    if action=='albumAdd':
+        if len(library)>=MAX_ALBUMS:raise Refused('full')
+        name=album_name(d.get('name'))
+        try:key=icloud.token(d['link'])
+        except Exception:raise Refused('link')
+        if any(a['key']==key for a in library.values()):raise Refused('known')
+        ident=secrets.token_hex(6)
+        changed[ident]=dict(name=name,key=key)
+    else:
+        require(isinstance(ident,str) and ident in library)
+        if action=='albumRename':changed[ident]=dict(library[ident],name=album_name(d.get('name'),ident))
+        else:del changed[ident]
+    save(ALBUMS,changed)
+    library.clear();library.update(changed)
+    if action=='albumAdd':return dict(action='count')
+    if action=='albumRemove':
+        counts.pop(ident,None)
+        if ident in cfg['clouds']:
+            cfg={**cfg,'clouds':[i for i in cfg['clouds'] if i!=ident]}
+            save(DATA/'settings.json',cfg)
+            # Haal de foto's ook uit de reeks. / Take its photos out of the slideshow too.
+            if cfg['source']=='icloud' and not state.get('guest'):return dict(action='albums')
+
+def album_hint():
+    return 'Kies een gedeeld iCloud-album en sla de instellingen op.' if library else 'Voeg een gedeeld iCloud-album toe.'
+
+def count_albums(skip=()):
+    for ident,album in list(library.items()):
+        if ident not in skip and counts.get(ident,-1)<0:
+            try:counts[ident]=len(icloud.listing(album['key'],'cloud'))
+            except Exception:counts[ident]=-1
+
+def cloud_photos(idents):
+    """Combine albums. A photo that is in several albums counts once."""
+    photos=[];seen=set();failed=[]
+    for ident in idents:
+        try:found=icloud.listing(library[ident]['key'],'cloud')
+        except Exception:
+            counts[ident]=-1
+            failed.append(library[ident]['name'])
+            continue
+        counts[ident]=len(found)
+        for photo in found:
+            if photo['same'] in seen:continue
+            seen.add(photo['same'])
+            photos.append(photo)
+    return photos,failed
+
 def read_settings():
     first_source='icloud' if os.getenv('FRAME_DEFAULT_SOURCE')=='icloud' else 'nas'
     stored=load(DATA/'settings.json',{})
-    return {**DEFAULT,'source':first_source,**{k:v for k,v in stored.items() if k in DEFAULT}}
+    values={**DEFAULT,'source':first_source,**{k:v for k,v in stored.items() if k in DEFAULT}}
+    values['clouds']=[i for i in library if i in values['clouds']]
+    return values
 
+load_library()
 cfg=read_settings()
 status=dict(result='',busy=False,message='',total=0,bad=0,albums=[])
 trigger=threading.Event()
 guest_key=DATA/'guest-album.key'
 thumb_slots=threading.BoundedSemaphore(2)
 
-def prepare(group):
+def log_error(e):
+    # Alleen soort en plek, geen links of bestandsnamen. / Type and location only, never links or file names.
+    spot=' < '.join(f'{Path(f.filename).name}:{f.lineno}' for f in reversed(traceback.extract_tb(e.__traceback__)))
+    print(f'{type(e).__name__} {spot}',flush=True)
+
+def prepare(group,broken):
     keep=set()
-    for photo in group:
-        path=storage.materialize(photo,keep,icloud.download)
+    for photo in group.copy():
+        try:path=storage.materialize(photo,keep,icloud.download)
+        except icloud.Unreadable as e:
+            print(f'Foto overgeslagen / Photo skipped: {e}',flush=True)
+            broken.add(photo['id'])
+            group.remove(photo)
+            continue
         with Image.open(path) as im:
             w,h=im.size
             if im.getexif().get(274) in (5,6,7,8):w,h=h,w
@@ -66,21 +167,29 @@ def refresh(force=False,selection=None,guest_max=None,album_key=None):
     guest_max=(guest_max or 1) if selection or guest_cloud else 1
     catalog={}
     c=cfg.copy()
+    clouds=c.pop('clouds')
+    failed=[]
     if guest_cloud or c['source']=='icloud':
-        if not guest_cloud and not (DATA/'album.key').is_file():
-            status.update(message='Plak de openbare link van je gedeelde iCloud-album en sla de instellingen op.',
-                          cloud='Nog geen album gekoppeld',total=0)
+        if not guest_cloud and not clouds:
+            status.update(message=album_hint(),cloud='Nog geen album gekozen',total=0)
             return
         status.update(message='iCloud-album ophalen…',cloud='Bezig met verbinden')
         try:
-            photos=icloud.listing(album_key or (DATA/'album.key').read_text(),
-                                  'guest' if guest_cloud else 'cloud')
+            if guest_cloud:photos=icloud.listing(album_key,'guest')
+            else:
+                photos,failed=cloud_photos(clouds)
+                if not photos:raise ValueError('no album available')
         except Exception:
             status.update(cloud='Album leeg of niet bereikbaar',message='Controleer de openbare link. De vorige reeks blijft staan.',total=0)
             return
         bad=0
         albums=status['albums']
         status['cloud']=f'{len(photos)} foto’s'
+        if failed and state['slides'] and not force and time.time()-state['stamp']<3600*c['hours']:
+            catalog={p['id']:p for p in photos}
+            # Een storing bij Apple mag de reeks niet halveren. / A hiccup at Apple must not halve the slideshow.
+            status.update(message=f'Album niet bereikbaar: {", ".join(failed)}. De vorige reeks blijft staan.',total=len(photos))
+            return
     else:
         status['cloud']=''
         photos,albums,bad=scan(c['album'],cache_fits=storage.cache_fits)
@@ -114,25 +223,47 @@ def refresh(force=False,selection=None,guest_max=None,album_key=None):
     elif c['seasonal']:
         c.update(_queue=season_order(photos,ages,month),_quarter=q)
     color,note=palette(c); slides=[]
-    if 'kind' in photos[0]:c['_prepare']=prepare
+    broken=set()
+    scene=None
+    if 'kind' in photos[0]:c['_prepare']=lambda group:prepare(group,broken)
     batch=storage.Batch()
     previous={slide['file']:slide for slide in state['slides']}
     used=set()
     try:
-        for i in range(c['amount']):
+        while len(slides)<c['amount'] and len(used|broken)<len(photos):
+            i=len(slides)
             status['message']=f'Collage {i+1} wordt gemaakt…'
-            plan,last=choose(photos,hist,c,last)
-            pic=paint(plan,color,c)
+            changed=0
+            if scene:
+                changed=swap(photos,hist,c,scene,last)
+                status['bad']=bad+len(broken)
+                if not changed:
+                    scene=None
+                    continue
+            else:
+                plan,last=choose(photos,hist,c,last)
+                status['bad']=bad+len(broken)
+                if not plan:continue
+                group=[p for p,_ in plan]
+                scene=dict(photos=group,boxes=[b for _,b in plan],slots=[p['ratio'] for p in group],
+                           left=set(range(len(group))),layout=pick_layout(c),seed=random.getrandbits(32))
+            # Zelfde plekken en zelfde toeval, dus alleen de nieuwe foto's vallen op.
+            # Same places and same randomness, so only the new photos stand out.
+            plan=[(dict(p,ratio=slot,shape=p['ratio']),box) for p,slot,box in zip(scene['photos'],scene['slots'],scene['boxes'])]
+            pic=paint(plan,color,c,layout=scene['layout'],seed=scene['seed'])
+            if not c['gradual']:scene=None
             filename=f'frame-{i+1:03}.jpg'
             raw=render_bytes(pic,91)
             batch.add(OUT/filename,raw)
             pic.thumbnail((1104,621))
             preview=render_bytes(pic,86)
             batch.add(DATA/filename,preview)
-            slides.append(dict(file=filename,n=len(plan),fileHash=hashlib.sha256(raw).hexdigest(),
+            slides.append(dict(file=filename,n=len(plan),**(dict(changed=changed) if changed else {}),fileHash=hashlib.sha256(raw).hexdigest(),
                                previewHash=hashlib.sha256(preview).hexdigest()))
             used.update(last['ids'])
-            if len(used)==len(photos):break
+        if not slides:
+            status['message']='Geen leesbare foto’s in deze selectie. Bestaande collages blijven staan.'
+            return
         for _,path in batch.items:verify_slide(path,previous.get(path.name))
         obsolete=[]
         for old in state['slides'][len(slides):]:
@@ -174,12 +305,17 @@ def run_job(job):
     if action in TV_ACTIONS:
         operate_tv(action,job)
         return
+    if action=='count':
+        count_albums()
+        if cfg['source']=='icloud' and not cfg['clouds'] and not state.get('guest'):status['message']=album_hint()
+        return
     storage.maintain()
     refresh(action in ('make','guest','resume'),job.get('ids'),job.get('guestMax'),job.get('albumKey'))
     if action and not status['message']:
         status['result']='local'
         if tv.config and (action=='sync' or tv.config['automatic']):
             operate_tv('sync',job)
+    count_albums(skip=cfg['clouds'] if cfg['source']=='icloud' and not state.get('guest') else ())
 
 def operate_tv(action,job):
     try:
@@ -199,20 +335,26 @@ def worker():
                 job=dict(action='poll')
             # De tv-controle blokkeert de knoppen niet. Een opdracht wacht op de controle.
             # A background TV check never locks the controls. New jobs queue behind it.
-            status['busy']=job.get('action')!='poll'
+            # Albums tellen gebeurt ook op de achtergrond. / Counting albums runs in the background too.
+            status['busy']=job.get('action') not in ('poll','count')
             pending.clear();trigger.clear()
         try:run_job(job)
         except storage.Full:
             status.update(result='full',message='Opslaglimiet bereikt. De vorige reeks blijft staan.')
         except Exception as e:
-            status['message']='Verwerking mislukt. Controleer fotomappen en schrijfrechten. '+type(e).__name__
+            log_error(e)
+            hint='Controleer fotomappen en schrijfrechten.' if isinstance(e,PermissionError) else 'Details staan in het Docker-logboek.'
+            status['message']='Verwerking mislukt. '+hint+' '+type(e).__name__
         finally:status['busy']=False
         now=time.monotonic()
-        if job.get('action') not in TV_ACTIONS+('storage','clean','clear'):
+        if job.get('action') not in TV_ACTIONS+('storage','clean','clear','count'):
             next_check=now+900
-        if job.get('action')=='poll' or next_tv<=now:next_tv=now+20
+        if job.get('action')=='poll' or next_tv<=now:next_tv=now+tv.wait()
         deadline=min(next_check,next_tv) if tv.config else next_check
         trigger.wait(max(0,deadline-now))
+
+def occupied():
+    return status['busy'] or (trigger.is_set() and pending.get('action')!='count')
 
 def require(condition):
     if not condition:raise ValueError()
@@ -223,26 +365,54 @@ def validate(d):
     require(d['style'] in COLORS and d['album'] in ['']+status['albums'])
     require(isinstance(d['counts'],list) and 1<=len(d['counts'])<=6 and all(type(i)==int and 1<=i<=6 for i in d['counts']))
     require(d['layout'] in LAYOUTS)
-    for k in ('fit','season','seasonal'):require(type(d[k])==bool)
+    require(isinstance(d['clouds'],list) and all(isinstance(i,str) and i in library for i in d['clouds']) and len(set(d['clouds']))==len(d['clouds']))
+    for k in ('fit','season','seasonal','gradual'):require(type(d[k])==bool)
     for k,m,M in [('gap',0,120),('amount',1,60),('hours',1,168)]:require(type(d[k])==int and m<=d[k]<=M)
+
+# Zonder aanmelding bereikbaar, bevat geen eigen gegevens. / Served without sign-in, contains no private data.
+PUBLIC={
+    '/app.webmanifest':'application/manifest+json',
+    '/sw.js':'text/javascript; charset=utf-8',
+    '/icon-192.png':'image/png',
+    '/icon-512.png':'image/png',
+}
 
 class App(BaseHTTPRequestHandler):
     def log_message(self,*a):pass
-    def respond(self,body=b'',kind='text/plain',code=200):
+    def respond(self,body=b'',kind='text/plain',code=200,headers=()):
         self.send_response(code)
-        if code==401:self.send_header('WWW-Authenticate','Basic realm="Frame TV Moments"')
+        for name,value in headers:self.send_header(name,value)
         self.send_header('Content-Type',kind)
         self.send_header('Cache-Control','no-store')
-        self.send_header('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+        self.send_header('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
         self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
     def auth(self):
-        return hmac.compare_digest(self.headers.get('Authorization','').encode(),auth)
+        return sessions.valid(self.headers.get('Cookie',''))
+    def cookie(self,clear=False):
+        # Een HTTPS-proxy meldt zich via deze header. / Set by an HTTPS reverse proxy.
+        return 'Set-Cookie',sessions.cookie(self.headers.get('X-Forwarded-Proto')=='https',clear)
+    def go(self,path,*headers):
+        self.respond(code=303,headers=[('Location',path),*headers])
+    def login(self):
+        try:
+            size=int(self.headers['Content-Length'])
+            require(0<size<4096)
+            given=parse_qs(self.rfile.read(size).decode())['password'][0]
+        except Exception:return self.go('/login?error=wrong')
+        result=sessions.attempt(self.client_address[0],given)
+        if result=='ok':return self.go('/',self.cookie())
+        self.go('/login?error='+result)
     def do_GET(self):
         if self.path=='/health' and self.client_address[0]=='127.0.0.1' and worker_thread.is_alive():
             return self.respond(b'ok')
-        if not self.auth():return self.respond(code=401)
         path=urlsplit(self.path).path
-        if path=='/':return self.respond(Path('index.html').read_bytes(),'text/html; charset=utf-8')
+        if path in PUBLIC:return self.respond(Path(path[1:]).read_bytes(),PUBLIC[path])
+        if path=='/login':
+            if self.auth():return self.go('/')
+            return self.respond(Path('login.html').read_bytes(),'text/html; charset=utf-8')
+        if not self.auth():return self.go('/login') if path=='/' else self.respond(code=401)
+        # Elk bezoek verlengt de aanmelding. / Every visit renews the sign-in.
+        if path=='/':return self.respond(Path('index.html').read_bytes(),'text/html; charset=utf-8',headers=[self.cookie()])
         if path=='/storage':return self.respond(json.dumps(storage.report()).encode(),'application/json')
         if path=='/photos':
             return self.respond(json.dumps([[k,p['name'] if 'kind' in p else p['path'].name] for k,p in catalog.items()]).encode(),'application/json')
@@ -263,23 +433,31 @@ class App(BaseHTTPRequestHandler):
                     ImageOps.exif_transpose(im).convert('RGB').save(buf,'JPEG')
                     return self.respond(buf.getvalue(),'image/jpeg')
             except Exception:return self.respond(code=404)
-        if path=='/state':return self.respond(json.dumps(dict(**tv.public(),**{**status,'busy':status['busy'] or trigger.is_set()},linked=(DATA/'album.key').exists(),config=cfg,**{k:v for k,v in state.items() if k not in ('history','last','signature','ages')})).encode(),'application/json')
+        if path=='/state':return self.respond(json.dumps(dict(**tv.public(),**{**status,'busy':occupied()},clouds=[dict(id=i,name=a['name'],photos=counts.get(i)) for i,a in list(library.items())],config=cfg,**{k:v for k,v in state.items() if k not in ('history','last','signature','ages')})).encode(),'application/json')
         if path[1:] in [s['file'] for s in state['slides']]:
             try:return self.respond((DATA/path[1:]).read_bytes(),'image/jpeg')
             except OSError:pass
         self.respond(code=404)
     def do_POST(self):
         global cfg
+        if self.path=='/login':return self.login()
         if not self.auth():return self.respond(code=401)
+        if self.path=='/logout' and self.headers.get('X-Frame')=='1':
+            return self.respond(b'ok',headers=[self.cookie(clear=True)])
         if self.path not in ('/make','/control') or self.headers.get('X-Frame')!='1':return self.respond(code=403)
         with lock:
-            if status['busy'] or trigger.is_set():return self.respond(code=409)
+            if occupied():return self.respond(code=409)
             try:
                 size=int(self.headers['Content-Length'])
                 if not 0<size<8192:raise ValueError()
                 d=json.loads(self.rfile.read(size))
                 if self.path=='/control':
                     action=d['action']
+                    if action in ('albumAdd','albumRename','albumRemove'):
+                        job=change_albums(d)
+                        if job:
+                            pending.update(job);status.update(result='');trigger.set()
+                        return self.respond(b'ok')
                     require(action in ('sync','guest','resume','storage','clean','clear')+TV_ACTIONS and action!='poll')
                     if action=='show':require(state['slides'])
                     if action in TV_ACTIONS and action not in ('discover','pair'):require(tv.config)
@@ -306,28 +484,20 @@ class App(BaseHTTPRequestHandler):
                         job.update(ids=ids,guestMax=maximum)
                     if action=='resume':job.update(ids=[])
                     if action=='duration':
-                        require(d['duration'] in frame_tv.INTERVALS)
+                        require(d['duration'] in {**frame_tv.INTERVALS,**frame_tv.OWN_INTERVALS})
                         job.update(duration=d['duration'])
                     pending.update(job);status.update(result='',message='');trigger.set()
                     return self.respond(b'ok')
                 require(not state.get('guest'))
-                link=d.pop('link','').strip()
-                forget=d.pop('forget',False)
-                require(type(forget)==bool)
                 validate(d)
-                secret=DATA/'album.key'
-                if link and d['source']=='icloud':
-                    value=icloud.token(link)
-                    with tempfile.NamedTemporaryFile(dir=DATA,delete=False) as f:
-                        f.write(value.encode())
-                    Path(f.name).replace(secret)
-                if d['source']=='icloud' and not secret.exists():raise ValueError()
-                if forget and d['source']=='nas':secret.unlink(missing_ok=True)
+                require(d['source']=='nas' or d['clouds'])
+                d['clouds']=[i for i in library if i in d['clouds']]
+            except Refused as e:return self.respond(str(e).encode(),code=400)
             except Exception:return self.respond(code=400)
             save(DATA/'settings.json',d);cfg=d;pending.update(action='make');status.update(result='');trigger.set()
         self.respond(b'ok')
 def main(listener):
-    global auth,worker_thread
+    global worker_thread
     from socketserver import BaseServer
     class LocalHTTP(ThreadingHTTPServer):
         def __init__(self):
@@ -345,9 +515,9 @@ def main(listener):
 
     password=os.getenv('FRAME_PASSWORD','')
     if len(password)<14 or not password.isascii():raise SystemExit('Kies minstens 14 ASCII-tekens voor FRAME_PASSWORD / Use at least 14 ASCII characters for FRAME_PASSWORD.')
-    auth=b'Basic '+base64.b64encode(('frame:'+password).encode())
     for folder in (DATA,OUT):
         with tempfile.TemporaryFile(dir=folder):pass
+    sessions.start(password)
     if not os.access(SRC,os.R_OK|os.X_OK):
         raise SystemExit('Geen leestoegang tot photos / Cannot read photos')
     worker_thread=threading.Thread(target=worker,daemon=True)

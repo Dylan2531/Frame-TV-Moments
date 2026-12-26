@@ -5,6 +5,7 @@ import local_net
 from local_net import address
 from art_protocol import ArtSession
 import json
+import random
 import re
 import time
 from contextlib import closing
@@ -12,6 +13,11 @@ from gallery import DATA, OUT, load, save
 
 CONFIG=DATA/'television.json'
 INTERVALS={'3min':3,'5min':5,'15min':15,'1h':60,'12h':720,'1d':1440,'7d':10080}
+# De tv kent niets korter dan 3 minuten. Deze tijden (in seconden) verzorgt de app zelf.
+# The TV offers nothing below 3 minutes. The app drives these intervals (in seconds) itself.
+OWN_INTERVALS={'30s':30,'1min':60}
+POLL=20
+
 def settings(data):
     host=address(data['host'])
     mac=data.get('mac','').strip().replace(':','').replace('-','').upper()
@@ -63,6 +69,10 @@ class Television:
         self.progress=''
         self.next_sync=0
         self.current_id=''
+        self.queue=[]
+        self.next_change=0
+        self.gradual=False
+        self.refused=False
 
     def public(self):
         c=self.config
@@ -102,13 +112,88 @@ class Television:
             self.mode='unknown'
             raise ValueError('inactive')
 
+    def own_interval(self):
+        """Seconds between slides when the app changes them, otherwise None."""
+        value=self.config.get('duration')
+        if value in OWN_INTERVALS:return OWN_INTERVALS[value]
+        if self.config.get('driver')=='app' and value in INTERVALS:return INTERVALS[value]*60
+
+    def align(self,art):
+        # Alleen de app kent de volgorde van geleidelijke collages. De tv zou ze door elkaar tonen.
+        # Only the app knows the order of gradual collages. The TV would mix them up.
+        value=self.config.get('duration')
+        driven=self.config.get('driver')=='app'
+        if value not in INTERVALS or driven==self.gradual:return
+        if self.gradual:self.interval(art,value)
+        elif not self.refused:
+            try:self.interval(art,value)
+            except ValueError:
+                self.require_art(art)
+                # De tv weigert, dus de app blijft wisselen. / The TV refuses, so the app keeps changing slides.
+                self.refused=True
+
+    def order(self,cids,first):
+        """Slides in display order. Gradual steps of one collage stay together, also when shuffled."""
+        if not self.config['shuffle']:
+            start=cids.index(self.current_id)+1 if self.current_id in cids else 0
+            return cids[start:]+cids[:start]
+        groups=[]
+        for cid in cids:
+            if cid in first or not groups:groups.append([])
+            groups[-1].append(cid)
+        random.shuffle(groups)
+        # Maak de huidige collage eerst af. / Finish the current collage first.
+        for group in groups:
+            if len(group)>1 and self.current_id in group:
+                at=group.index(self.current_id)+1
+                groups.remove(group)
+                groups=[group[at:],*groups,group[:at]]
+                break
+        return [cid for group in groups for cid in group]
+
+    def wait(self):
+        # Seconds until the worker should look at the TV again.
+        if self.mode!='art' or not self.own_interval():return POLL
+        return min(POLL,max(0,self.next_change-time.monotonic()))
+
+    def restart_rotation(self):
+        self.queue=[]
+        self.next_change=time.monotonic()+(self.own_interval() or 0)
+
+    def rotate(self,art,slides):
+        registry=load(DATA/('tv-art-'+self.config['id']+'.json'),{})
+        uploaded={}
+        for cid,rec in registry.items():uploaded.setdefault(rec['digest'],cid)
+        cids=list(dict.fromkeys(uploaded[s['fileHash']] for s in slides if s.get('fileHash') in uploaded))
+        if len(cids)<2:return
+        self.queue=[cid for cid in self.queue if cid in cids and cid!=self.current_id]
+        if not self.queue:
+            first={uploaded.get(s.get('fileHash')) for s in slides if not s.get('changed')}
+            self.queue=[cid for cid in self.order(cids,first) if cid!=self.current_id]
+        # Selecting an image forces Art Mode, so check again that nobody is watching.
+        self.require_art(art)
+        cid=self.queue.pop(0)
+        art.select_image(cid,show=True)
+        self.current_id=cid
+
     def interval(self,art,value):
         self.require_art(art)
+        if value in OWN_INTERVALS or self.gradual:
+            # Stop the TV's own slideshow where supported, so the two do not alternate.
+            for key in ('slideshow','auto_rotation'):
+                try:
+                    if art.rotation(key,'off',self.config['shuffle']).get('value')=='off':break
+                except Exception:
+                    self.require_art(art)
+            self.persist(duration=value,driver='app')
+            self.queue=[]
+            self.next_change=0
+            return
         for key in ('slideshow','auto_rotation'):
             try:
                 result=art.rotation(key,INTERVALS[value],self.config['shuffle'])
                 if str(result.get('value'))==str(INTERVALS[value]):
-                    self.persist(duration=value)
+                    self.persist(duration=value,driver='tv')
                     return
             except Exception:
                 self.require_art(art)
@@ -158,6 +243,7 @@ class Television:
                 time.sleep(2)
                 self.current_id=art.get_current().get('content_id','')
                 if self.current_id!=selected[0]:raise ValueError('display unconfirmed')
+            self.restart_rotation()
         skipped=False
         for cid,rec in list(registry.items()):
             if cid in selected:continue
@@ -183,6 +269,8 @@ class Television:
 
     def run(self,action,slides,job):
         self.progress=''
+        self.gradual=any(s.get('changed') for s in slides)
+        if self.gradual:self.refused=False
         if action=='discover':
             self.found=discover()
             self.notice='found' if self.found else 'none'
@@ -197,6 +285,7 @@ class Television:
             if values['host']!=self.config['host']:raise ValueError()
             self.persist(**values)
             self.notice='saved'
+            self.queue=[]
             self.next_sync=0
             return
         if not self.config:return
@@ -239,12 +328,16 @@ class Television:
                 return
             if action=='duration':
                 self.interval(art,job['duration'])
-                self.notice='interval'
+                self.notice='ownInterval' if self.own_interval() else 'interval'
                 return
             self.current_id=''
             try:self.current_id=art.get_current().get('content_id','')
             except Exception:pass
             if not slides:return
+            if action=='poll':self.align(art)
+            if action=='poll' and self.own_interval() and time.monotonic()>=self.next_change:
+                self.next_change=time.monotonic()+self.own_interval()
+                self.rotate(art,slides)
             if action=='poll' and (not self.config['automatic'] or time.monotonic()<self.next_sync):
                 registry=load(DATA/('tv-art-'+self.config['id']+'.json'),{})
                 digest=registry.get(self.current_id,{}).get('digest')

@@ -14,7 +14,7 @@ Image.MAX_IMAGE_PIXELS = 60000000
 ROOT=Path(os.getenv('ROOT','.'))
 SRC,OUT,DATA=[ROOT/x for x in ('photos','output','data')]
 for d in (SRC,OUT,DATA): d.mkdir(exist_ok=True)
-DEFAULT=dict(style='Linnen',counts=[6],gap=36,amount=16,hours=24,album='',season=False,fit=False,seasonal=True,source='nas',layout='Speels')
+DEFAULT=dict(style='Linnen',counts=[6],gap=36,amount=16,hours=24,album='',season=False,fit=False,seasonal=True,source='nas',layout='Speels',clouds=[],gradual=True)
 LAYOUTS=(*designs.DESIGNS,'Strak','Afwisselend')
 COLORS={'Linnen':'#f2eee5','Galerie':'#191b1c','Wit':'#ffffff','Salie':'#d7ded1','Klei':'#dfbeaa','Mist':'#d7e2ea'}
 
@@ -160,7 +160,13 @@ def choose(pool,hist,cfg,last):
             draw=extra[:min(sizes)-len(group)]
             group+=draw
             n=len(group)
-    if '_prepare' in cfg:cfg['_prepare'](group)
+    if '_prepare' in cfg:
+        # Onleesbare foto's vallen af. / Unreadable photos drop out of the group.
+        cfg['_prepare'](group)
+        n=len(group)
+        if not group:
+            for photo in draw:hist[photo['id']]=len(hist)
+            return [],last
     group.sort(key=lambda p:p['ratio'])
     def aspect(b):return (b[2]-b[0])*16/9/(b[3]-b[1])
     choices=[]
@@ -173,15 +179,69 @@ def choose(pool,hist,cfg,last):
     for photo in draw:hist[photo["id"]]=len(hist)
     return list(zip(group,boxes)),dict(ids=ids,n=n,name=name)
 
-def paint(plan,color,cfg,width=3840):
-    layout=cfg['layout']
-    if layout=='Afwisselend':
-        # Gebruik elke lay-out een keer voordat er een terugkomt. / Use every design before repeating one.
-        bag=cfg.setdefault('_layouts',[])
-        if not bag:bag.extend(random.sample(list(designs.DESIGNS),len(designs.DESIGNS)))
-        layout=bag.pop()
+def swap(pool,hist,cfg,scene,last):
+    """Replace one or two photos of a collage. Every other photo keeps its place.
+
+    scene holds the photos, the shape (ratio) of each place and the places that still show their first photo.
+    Returns the number of new photos, or 0 when it is time for a new collage.
+    """
+    photos,slots,left=scene['photos'],scene['slots'],scene['left']
+    if len(photos)<2:return 0
+    if '_queue' in cfg:waiting=cfg['_queue']
+    else:
+        # Vaste volgorde per reeks, zodat vooruit gedownloade foto's ook aan de beurt komen.
+        # One order per batch, so photos fetched ahead get their turn.
+        rank=cfg.setdefault('_rank',{})
+        waiting=sorted((p for p in pool if p['id'] not in hist),key=lambda p:rank.setdefault(p['id'],random.random()))
+    # Laat geen losse foto over voor een nieuwe collage. / Leave no single photo behind for a new collage.
+    few=len(waiting)<3
+    if few and not left:left=set(range(len(photos)))
+    if not waiting or not left:return 0
+    def current(p):
+        return '_quarter' in cfg and bool(p['date']) and quarter(int(p['date'][5:7]))==cfg['_quarter']
+    shown={p['id'] for p in photos}
+    options=[p for p in waiting if current(p)==current(waiting[0]) and p['id'] not in shown][:6 if '_prepare' in cfg else 30]
+    def consume(photo):
+        if '_queue' in cfg:cfg['_queue'].remove(photo)
+        else:hist[photo['id']]=len(hist)
+    if '_prepare' in cfg:
+        ready=photos+options
+        cfg['_prepare'](ready)
+        kept={p['id'] for p in ready}
+        for photo in options:
+            if photo['id'] not in kept:consume(photo)
+        if not shown<=kept:return 0
+        options=[p for p in options if p['id'] in kept]
+    changed=[]
+    for _ in range(random.randint(1,2) if len(photos)>3 else 1):
+        # Zoek een foto die in een vrijgekomen plek past. / Find a photo that fits one of the places.
+        fits=[]
+        for place in left-set(changed):
+            days={p['date'] for i,p in enumerate(photos) if i!=place and p['date']}
+            for k,photo in enumerate(options):
+                miss=abs(math.log(slots[place]/photo['ratio']))
+                if few or miss<=.3:fits.append((miss+.01*k+.1*(photo['date'] in days),place,k))
+        if not fits:break
+        _,place,k=min(fits)
+        photo=options.pop(k)
+        photos[place]=photo
+        consume(photo)
+        changed.append(place)
+    scene['left']=left-set(changed)
+    if changed:last['ids']=[p['id'] for p in photos]
+    return len(changed)
+
+def pick_layout(cfg):
+    if cfg['layout']!='Afwisselend':return cfg['layout']
+    # Gebruik elke lay-out een keer voordat er een terugkomt. / Use every design before repeating one.
+    bag=cfg.setdefault('_layouts',[])
+    if not bag:bag.extend(random.sample(list(designs.DESIGNS),len(designs.DESIGNS)))
+    return bag.pop()
+
+def paint(plan,color,cfg,width=3840,layout=None,seed=None):
+    layout=layout or pick_layout(cfg)
     if layout!='Strak':
-        return designs.paint(layout,[photo for photo,_ in plan],color,cfg['gap'],width)
+        return designs.paint(layout,[photo for photo,_ in plan],color,cfg['gap'],width,seed)
     height=width*9//16
     gap=round(cfg['gap']*width/3840)
     canvas=Image.new('RGB',(width,height),color)
@@ -190,7 +250,7 @@ def paint(plan,color,cfg,width=3840):
         w,h=round(r*(width-gap))-left,round(b*(height-gap))-top
         with Image.open(p['path']) as raw:
             img=ImageOps.exif_transpose(raw).convert('RGB')
-        keep=cfg['fit'] or abs(math.log((w/h)/p['ratio']))>.48
+        keep=cfg['fit'] or abs(math.log((w/h)/p.get('shape',p['ratio'])))>.48
         fit=ImageOps.contain if keep else ImageOps.fit
         tile=fit(img,(w,h),method=Image.Resampling.LANCZOS)
         canvas.paste(tile,(left+(w-tile.width)//2,top+(h-tile.height)//2))

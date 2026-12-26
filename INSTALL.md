@@ -24,12 +24,15 @@ Maak voor een update een reservekopie van de volledige installatie. Controleer o
 
 Behoud bij een update de bestaande projectmap en volumes. De voorbeeldpaden hieronder gelden voor nieuwe installaties. Stop de container, vervang alleen de bronbestanden en bouw opnieuw met docker compose up -d --build. Bewaar je eigen .env, photos, data en output. Er is geen externe hosting nodig.
 
+### Kant-en-klare image
+GitHub bouwt en test bij elke wijziging op `main` een image voor Intel en ARM: `ghcr.io/dylan2531/frame-tv-moments:latest`. Gebruik `compose.image.yaml` in plaats van `compose.yaml`; de NAS bouwt dan niets meer. Implementeer het project opnieuw om de nieuwste image op te halen. Terugzetten kan door `latest` te vervangen door de volledige commitcode van een eerdere versie. Een privé-image vereist eenmalig aanmelden bij ghcr.io met een GitHub-token met `read:packages`.
+
 ### Rechtstreeks vanaf een openbaar iCloud-album
 Maak in Apple Foto’s een apart gedeeld album, bijvoorbeeld Frame TV. Schakel in de albumdetails de openbare website in of kies de openbare weblink die zonder Apple-login in een privévenster te bekijken is. Een privé-uitnodiging of tijdelijke link naar losse foto's is hiervoor ongeschikt. Iedereen met de openbare link kan meekijken. Plak de link uitsluitend in de eigen beveiligde beheeromgeving. Gebruik bij voorkeur HTTPS via je eigen reverse proxy, want de ingebouwde HTTP-server versleutelt het verkeer niet.
 
-Kies Fotobron → Openbaar iCloud-album, plak de link en klik op Opslaan en reeks maken. Laat het veld bij volgende wijzigingen leeg om de huidige link te behouden. Ondersteunde vormen zijn photos.icloud.com/shared/album/… en www.icloud.com/sharedalbum/#… . De NAS heeft internet nodig, geen Mac of Apple-wachtwoord. De eerste download kan lang duren. Elke 15 minuten wordt opnieuw gekeken. De Apple-koppeling gebruikt ongedocumenteerde interfaces. Live werking is nog te testen. Een leeg of onbereikbaar album behoudt de laatste reeks, ook na intrekken van een link. Opslagbeheer regelt de bewaartermijn van downloads.
+Kies Fotobron → Gedeelde iCloud-albums → Album toevoegen. Geef het album een naam, bijvoorbeeld Kids of Alle reizen, en plak de link. Vink daarna één of meer albums aan en klik op Opslaan en reeks maken. Via Albums beheren wijzig je de naam of verwijder je een album. Is een van de gekozen albums tijdelijk onbereikbaar, dan blijft de vorige reeks staan tot de ingestelde tijd voor een nieuwe reeks om is. Ondersteunde vormen zijn photos.icloud.com/shared/album/… en www.icloud.com/sharedalbum/#… . De NAS heeft internet nodig, geen Mac of Apple-wachtwoord. De eerste download kan lang duren. Elke 15 minuten wordt opnieuw gekeken. De Apple-koppeling gebruikt ongedocumenteerde interfaces. Live werking is nog te testen. Een leeg of onbereikbaar album behoudt de laatste reeks, ook na intrekken van een link. Opslagbeheer regelt de bewaartermijn van downloads.
 
-De geheime linkcode staat lokaal in data/album.key. Kies NAS en vink het wissen van de link aan om de verbinding te stoppen. De cache in data/icloud blijft dan bestaan. Gebruik zo nodig Cache leegmaken en controleer ook de uitvoer, previews en tv. Schakel de openbare website apart bij Apple uit. Deel de map data nooit. Gebruik voor openbare broncode alleen de bestanden uit de schone distributie. Kies voor publicatie zelf een passende licentie.
+De geheime linkcodes staan lokaal in data/albums.json. Een link uit een eerdere versie (data/album.key) wordt automatisch overgenomen. Verwijder een album via Albums beheren om de verbinding te stoppen. De cache in data/icloud blijft dan bestaan. Gebruik zo nodig Cache leegmaken en controleer ook de uitvoer, previews en tv. Schakel de openbare website apart bij Apple uit. Deel de map data nooit. Gebruik voor openbare broncode alleen de bestanden uit de schone distributie. Kies voor publicatie zelf een passende licentie.
 
 ### Slimme fotoselectie
 Foto’s uit dit seizoen eerst staat standaard aan en werkt los van achtergrondkleur. Winter is december t/m februari, lente maart t/m mei, zomer juni t/m augustus, herfst september t/m november. Voor lokale bestanden gebruikt de app EXIF-gegevens of een datum in de bestandsnaam. Bij iCloud gebruikt de app de datum uit Apples albuminformatie. Datumloze foto's kunnen aanvullen. Het systeem herkent geen sneeuw of strand en gaat uit van Nederlandse seizoenen.
@@ -49,25 +52,48 @@ Gebruik Docker met Compose v2 of nieuwer. Bouw vanuit de uitgepakte develop-map.
        docker compose ps
        docker compose logs --tail 50
 
-4. Open http://IP-VAN-DE-NAS:8787 en log in als frame met je eigen wachtwoord. De ingebouwde webserver gebruikt HTTP Basic zonder versleuteling. Gebruik alleen op een afgeschermd, vertrouwd netwerk, liefst achter een HTTPS-proxy. Zet geen poort open naar internet. Bescherm .env en de mappen met privéfoto's. De app heeft geen toegang tot Docker of Apple-inloggegevens nodig.
-5. Kies de fotobron. **Openbaar iCloud-album** is de standaard bij een nieuwe installatie. Plak de openbare albumlink. Voor lokaal gebruik kies je **Map op de NAS** en zet je foto's in `photos`.
+4. Open http://IP-VAN-DE-NAS:8787 en log in met je eigen wachtwoord. De ingebouwde webserver gebruikt HTTP zonder versleuteling. Gebruik alleen op een afgeschermd, vertrouwd netwerk, liefst achter een HTTPS-proxy. Zet geen poort open naar internet. Bescherm .env en de mappen met privéfoto's. De app heeft geen toegang tot Docker of Apple-inloggegevens nodig.
+5. Kies de fotobron. **Gedeelde iCloud-albums** is de standaard bij een nieuwe installatie. Voeg een album toe met een naam en de openbare link. Voor lokaal gebruik kies je **Map op de NAS** en zet je foto's in `photos`.
 6. Kies het maximum en de stijl. Klik op **Opslaan en reeks maken**. Controleer de voorvertoning en open een JPEG in `output` voordat je de tv koppelt. De voorvertoning toont de gegenereerde reeks. De tv-status staat bij **Mijn televisie**.
+
+## Inloggen en op je telefoon zetten
+
+Je blijft 90 dagen ingelogd en elk bezoek verlengt dat. **Uitloggen** staat onderaan de fotoreeks en geldt alleen voor dat apparaat. Wijzig `FRAME_PASSWORD` en maak de container opnieuw om alle apparaten uit te loggen. Na vijf foute pogingen wacht de app een minuut.
+
+| Telefoon | Zo zet je de app op je beginscherm | Via `http://NAS-IP:8787` |
+| --- | --- | --- |
+| iPhone | Safari → Deel → **Zet op beginscherm** → laat **Open als webapp** aan | Opent als app, zonder adresbalk |
+| Android | Chrome → menu → **Toevoegen aan startscherm** | Meestal een snelkoppeling die in Chrome opent. Installeren als app vereist HTTPS. |
+
+Je telefoon moet de NAS kunnen bereiken, dus gebruik de wifi thuis. Via HTTPS toont de app ook uitleg als de NAS onbereikbaar is. De telefoon bewaart geen foto's voor offline gebruik.
+
+### HTTPS voor Android
+
+De extra container uit `compose.https.yaml` geeft de app via [Tailscale](https://tailscale.com/docs/features/tailscale-serve) een eigen HTTPS-adres. Dat adres werkt alleen op apparaten in je eigen Tailscale-netwerk, ook buitenshuis. Elke telefoon heeft de Tailscale-app nodig. De naam `frame-tv` met je tailnetnaam komt in openbare certificaatlijsten te staan, de app zelf blijft afgeschermd.
+
+1. Zet in de [Tailscale-console onder DNS](https://login.tailscale.com/admin/dns) **MagicDNS** en **HTTPS Certificates** aan.
+2. Voeg de service `tailscale` uit `compose.https.yaml` toe aan je project, of start met `docker compose -f compose.yaml -f compose.https.yaml up -d`. De map `tailscale` staat naast `compose.yaml`.
+3. Open het logboek van de container `tailscale` en volg de link `https://login.tailscale.com/…` om hem aan te melden.
+4. Zet bij [Machines](https://login.tailscale.com/admin/machines) voor `frame-tv` **Disable key expiry** aan, anders moet je de container later opnieuw aanmelden.
+5. Open op Android met Tailscale aan `https://frame-tv.JOUW-TAILNET.ts.net` in Chrome, log in en kies onderaan **App installeren** of in het menu **App installeren**. De eerste keer kan laden even duren door het certificaat.
+
+Bewaar `tailscale/state` bij updates en deel die map niet. Een andere HTTPS-proxy met geldig certificaat werkt ook. Laat die `X-Forwarded-Proto: https` meesturen, dan verstuurt de browser de aanmeldcookie alleen versleuteld.
 
 ## Opslagbeheer
 
-Open **Opslagbeheer** naast de visitestand. De webapp meet de logische bestandsgrootte in `data` en `output`. De vrije ruimte is de kleinste vrije ruimte die de container voor deze mappen ziet. Een NAS-quota, snapshots en de werkelijke schijfruimte kunnen hiervan afwijken.
+Open **Opslagbeheer** onder de fotoreeks. De limieten staan bij **Limieten en opruimen instellen**. De webapp meet de logische bestandsgrootte in `data` en `output`. De vrije ruimte is de kleinste vrije ruimte die de container voor deze mappen ziet. Een NAS-quota, snapshots en de werkelijke schijfruimte kunnen hiervan afwijken.
 
 | Instelling | Standaard | Werking |
 |---|---:|---|
-| Totaalbudget | 2.000 MB | Inclusief de oude én de nieuwe reeks tijdens het maken van collages |
-| iCloud-cache | 1.000 MB | Gedownloade foto's uit de normale bron |
-| Visitecache | 500 MB | Gedownloade foto's uit tijdelijke albums |
-| Vrijhouden | 2.000 MB | Ruimte die vrij moet blijven voor andere toepassingen |
+| Maximaal voor de app | 2.000 MB | Inclusief de oude én de nieuwe reeks tijdens het maken van collages |
+| iCloud-downloads | 1.000 MB | Gedownloade foto's uit de normale bron |
+| Visitedownloads | 500 MB | Gedownloade foto's uit tijdelijke albums |
+| Altijd vrijhouden | 2.000 MB | Ruimte die vrij moet blijven voor andere toepassingen |
 | Ongebruikt bewaren | 7 dagen | Sinds het laatste gebruik voor een collage |
 | Automatisch opruimen | Aan | Bij de broncontrole en als een download of collage ruimte nodig heeft |
-| Visitecache wissen | Aan | Na succesvol hervatten of wisselen van visitealbum, los van automatisch opruimen |
+| Visitedownloads wissen na het bezoek | Aan | Na succesvol hervatten of wisselen van visitealbum, los van automatisch opruimen |
 
-De app leest eerst de albuminformatie. Hij downloadt beelden voor de gekozen collages wanneer nodig. De fotokiezer kan ook foto's voor zichtbare miniaturen opvragen. Deze extra beelden worden alleen in het geheugen verwerkt. De app hergebruikt geregistreerde downloads en verwijdert bij ruimtegebrek de langst ongebruikte kopieën eerst. Zet je automatisch opruimen uit, dan blijven de grenzen gelden. **Nu opruimen** past de bewaarde grenzen en termijn één keer toe. **Cache leegmaken** vraagt bevestiging en verwijdert alle controleerbare downloads, ook die van een actief album. De huidige reeks blijft zichtbaar.
+De app leest eerst de albuminformatie. Hij downloadt beelden voor de gekozen collages wanneer nodig. De fotokiezer kan ook foto's voor zichtbare miniaturen opvragen. Deze extra beelden worden alleen in het geheugen verwerkt. De app hergebruikt geregistreerde downloads en verwijdert bij ruimtegebrek de langst ongebruikte kopieën eerst. Zet je automatisch opruimen uit, dan blijven de grenzen gelden. **Nu opruimen** past de bewaarde grenzen en termijn één keer toe. **Alle downloads wissen** vraagt bevestiging en verwijdert alle controleerbare downloads, ook die van een actief album. De huidige reeks blijft zichtbaar.
 
 Het budget is een controle door de app, geen harde schijfquota. Als een reeks niet past, blijven de vorige collages staan. Vergroot het budget of verlaag het aantal collages. Ook één collage moet met alle benodigde bronbeelden in de cache passen. Niet-geverifieerde bestanden, bijvoorbeeld downloads uit een oudere versie, tellen mee en worden overgeslagen. Controleer deze apart. Bestanden die zijn veranderd, symbolische links en harde links worden niet door de cacheopruiming verwijderd.
 
@@ -80,20 +106,21 @@ Houd `photos`, `data` en `output` strikt gescheiden. Plaats eigen foto's uitslui
 | **Nu synchroniseren** | Controleert meteen de opgeslagen bron. De app probeert ook bij uitgeschakelde automatische synchronisatie de reeks over te dragen als de tv al in Art Mode staat. |
 | **Nu tonen op tv** | Probeert de huidige reeks te tonen vanaf de eerste collage. Kan de tv wekken en een uitzending onderbreken. |
 | **Nieuwe reeks na (uur)** | Bepaalt wanneer de NAS nieuwe collages maakt. Een wijziging in het album kan dit vervroegen. |
-| **Wisseltijd op de tv** | Bepaalt hoelang één dia op de tv blijft staan. Kies de tijd in Art Mode en klik op **Toepassen**. |
+| **Wissel per keer één of twee foto’s** | De rest van de collage blijft staan. Zijn alle foto's een keer vervangen, dan volgt een nieuwe collage. Past er geen nieuwe foto in een vrije plek, dan komt die nieuwe collage eerder. De app wisselt de collages dan bij elke wisseltijd zelf, zodat de volgorde klopt. Laat de NAS aanstaan. |
+| **Wisseltijd op de tv** | Bepaalt hoelang één dia op de tv blijft staan. Kies de tijd in Art Mode en klik op **Toepassen**. De tv kan zelf niet korter dan 3 minuten. Bij 30 seconden en 1 minuut wisselt de app daarom de collages. Laat de NAS daarvoor aanstaan. Tijdens het maken of overdragen van een nieuwe reeks blijft een collage langer staan. |
 
-**Visite** toont 1–60 gekozen beelden als losse dia’s of collages tot je de normale reeks hervat. Vink “Maak collages van mijn selectie” aan en kies een maximum voor visite. Elke gekozen foto komt één keer aan bod. Ook na een herstart blijft de selectie actief. Hervatten maakt een nieuwe reeks met je gewone instellingen.
+**Foto’s voor visite** toont 1–60 gekozen beelden als losse dia’s of collages tot je de normale reeks hervat. Vink “Maak collages van mijn selectie” aan en kies een maximum voor visite. Elke gekozen foto komt één keer aan bod. Ook na een herstart blijft de selectie actief. Hervatten maakt een nieuwe reeks met je gewone instellingen.
 
 ### Gedeeld album voor visite
 
-Kies Visite → Fotobron voor visite → Gedeeld iCloud-album. Plak de openbare albumlink en kies eventueel collages. Album tonen gebruikt maximaal 60 unieke foto's, met de recentste bekende opnamedatums eerst. De app controleert elk kwartier op wijzigingen, of meteen via Nu synchroniseren. Via Zelf foto’s kiezen kun je daarna een vaste selectie uit dit album tonen. Normale reeks hervatten wist bij succes de tijdelijke sleutel in data/guest-album.key. Standaard worden beheerde visitedownloads dan ook opgeruimd. Stop openbaar delen apart bij Apple. Iedereen met de link kan het album bekijken.
+Kies Foto’s voor visite → Gedeeld iCloud-album. Plak de openbare albumlink en kies eventueel collages. Album tonen gebruikt maximaal 60 unieke foto's, met de recentste bekende opnamedatums eerst. De app controleert elk kwartier op wijzigingen, of meteen via Nu synchroniseren. Via Zelf foto’s kiezen kun je daarna een vaste selectie uit dit album tonen. Normale reeks hervatten wist bij succes de tijdelijke sleutel in data/guest-album.key. Standaard worden beheerde visitedownloads dan ook opgeruimd. Stop openbaar delen apart bij Apple. Iedereen met de link kan het album bekijken.
 
 ## 2. Samsung The Frame rechtstreeks koppelen
 
 De NAS gebruikt de eigen lokale Samsung-koppeling in `art_protocol.py` en `frame_tv.py`. Home Assistant is niet nodig. Deze versie bedient één tv per installatie. Test eerst met een klein album.
 
 1. Zet de tv aan, liefst in Art Mode. Schakel eerdere Folder Sync-automatiseringen voor deze tv uit vóór de overstap. Laat een eerdere koppeling intact tot de nieuwe is getest. Beide systemen tegelijk laten synchroniseren kan dubbele foto's opleveren.
-2. Open **Mijn televisie**. Kies **Televisie zoeken** of voer het lokale IPv4-adres van de tv in. Een vast DHCP-adres is handig. Automatisch zoeken gebruikt SSDP en werkt niet op ieder Docker-netwerk. Gebruik dan het IP-adres. De NAS moet de tv op TCP 8001, 8002 en de door de tv aangewezen overdrachtspoort kunnen bereiken. Houd deze poorten binnen je vertrouwde netwerk.
+2. Kies **Televisie koppelen**. Voer het lokale IPv4-adres van de tv in of kies **Zoeken**. Een vast DHCP-adres is handig. Automatisch zoeken gebruikt SSDP en werkt niet op ieder Docker-netwerk. Gebruik dan het IP-adres. De NAS moet de tv op TCP 8001, 8002 en de door de tv aangewezen overdrachtspoort kunnen bereiken. Houd deze poorten binnen je vertrouwde netwerk.
 3. Vul voor inschakelen vanuit stand-by eventueel het MAC-adres van de actieve tv-netwerkverbinding in. Activeer inschakelen via het netwerk op de tv indien ondersteund. Wake-on-LAN is afhankelijk van tv, netwerk en Docker. Bij een spanningsloos toestel werkt het niet.
 4. Kies **Televisie koppelen**, geef toestemming op het scherm en kies **Verbinding testen**. De toegangscode blijft lokaal in data/television.json. De app controleert het apparaat-ID opnieuw. De verbinding gebruikt de lokale Samsung-interface met een zelfondertekend certificaat. Gebruik alleen een vertrouwd thuisnetwerk.
 5. Met automatisch synchroniseren aan controleert de app tijdens stilstand ongeveer elke 20 seconden de status en in Art Mode ongeveer elke minuut de reeks. Bij een gewijzigde reeks probeert de app direct te synchroniseren. **Nu synchroniseren** werkt ook als automatisch synchroniseren uitstaat. Bij een onbekende status, stand-by of gewoon tv-kijken wacht de automatische overdracht op bevestigde Art Mode.
@@ -143,12 +170,20 @@ docker compose ps
 docker compose logs --tail 50
 ```
 
-4. Open `http://NAS-IP:8787`, sign in as **frame** and choose NL or EN. HTTP Basic does not encrypt credentials or photos. Use a private trusted network, preferably behind an HTTPS reverse proxy. Do not forward the port to the internet. Keep .env, data and photos private.
+4. Open `http://NAS-IP:8787`, sign in with your password and choose NL or EN. Plain HTTP does not encrypt credentials or photos. Use a private trusted network, preferably behind an HTTPS reverse proxy. Do not forward the port to the internet. Keep .env, data and photos private.
 5. Paste the public shared album link, or choose the local NAS folder and place images in `photos`. Saving regenerates the slides immediately. Check a 3840 × 2160 JPEG in output before connecting the TV. The preview shows generated slides. Check the TV status under **My TV**. Health checks verify the local server and worker. If startup fails, check credentials, directory permissions and port 8787.
+
+### Sign in and add to your phone
+
+You stay signed in for 90 days, renewed on every visit. **Sign out** below the slideshow applies to that device only. Change `FRAME_PASSWORD` and recreate the container to sign out every device. Five wrong attempts pause sign-in for a minute.
+
+On iPhone use Safari → Share → **Add to Home Screen** and keep **Open as Web App** on. This works over `http://NAS-IP:8787`. On Android use Chrome → menu → **Add to Home screen**. Over HTTP this is usually a shortcut that opens in Chrome. Installing it as an app requires HTTPS. The phone must be able to reach the NAS. No photos are stored for offline use.
+
+For HTTPS add the `tailscale` service from `compose.https.yaml` and keep the `tailscale` folder next to `compose.yaml`. Enable MagicDNS and HTTPS Certificates in the [Tailscale DNS settings](https://login.tailscale.com/admin/dns). Follow the sign-in link in the container log and disable key expiry for `frame-tv` under [Machines](https://login.tailscale.com/admin/machines). Open `https://frame-tv.YOUR-TAILNET.ts.net` in Chrome on a phone running Tailscale, sign in and choose **Install app** in the footer or menu. The address works only inside your tailnet, but its name appears in public certificate logs. Keep `tailscale/state` private and preserve it during updates. Any other HTTPS proxy works if it has a valid certificate and sends `X-Forwarded-Proto: https`.
 
 ### Storage
 
-Storage reports data and output files. The app checks a 2,000 MB total budget, a 1,000 MB main cache, a 500 MB guest cache and 2,000 MB free space by default. Allow room for staging the next set. This is an application budget, not a filesystem quota. Automatic cleanup expires copies unused for seven days and evicts least recently used downloads when space is needed. Guest cleanup runs independently on successful resume or guest album change. Clean up now applies saved limits. Clear cache removes verified downloads, keeping current slides. Old unverified downloads count toward the budget and are preserved. Keep photos, data and output separate. Source photos are outside the budget.
+Storage reports data and output files. The app checks a 2,000 MB total budget, a 1,000 MB main cache, a 500 MB guest cache and 2,000 MB free space by default. Allow room for staging the next set. This is an application budget, not a filesystem quota. Automatic cleanup expires copies unused for seven days and evicts least recently used downloads when space is needed. Guest cleanup runs independently on successful resume or guest album change. Clean up now applies saved limits. Clear all downloads removes verified downloads, keeping current slides. Old unverified downloads count toward the budget and are preserved. Keep photos, data and output separate. Source photos are outside the budget.
 
 ### Immediate controls
 
@@ -158,19 +193,19 @@ The source check runs roughly every 15 minutes. The generation interval controls
 
 ### Shared guest album
 
-Choose Guests → Shared iCloud album and paste the public album URL. Show album uses up to 60 unique photos, newest known dates first. Sync now refreshes immediately. Successful resume removes the guest key and clears managed guest downloads by default. Disable public sharing separately at Apple. Anyone with the link can view the album.
+Choose Guest photos → Shared iCloud album and paste the public album URL. Show album uses up to 60 unique photos, newest known dates first. Sync now refreshes immediately. Successful resume removes the guest key and clears managed guest downloads by default. Disable public sharing separately at Apple. Anyone with the link can view the album.
 
 ### Pair Samsung The Frame directly
 
-Disable previous folder sync before using direct sync. Power on the TV and open **My TV**. Discover the TV via SSDP or enter its private IPv4 address. Accept the pairing prompt on the TV. Keep TCP 8001, 8002 and negotiated transfer ports on the trusted LAN. The app expects the TV to report its power state and support secure Samsung Art Mode on port 8002. Pairing data stays in data/television.json. Save the per-TV upload registries with the rest of data. No Home Assistant is needed.
+Disable previous folder sync before using direct sync. Power on the TV and choose **Pair TV**. Discover the TV via SSDP or enter its private IPv4 address. Accept the pairing prompt on the TV. Keep TCP 8001, 8002 and negotiated transfer ports on the trusted LAN. The app expects the TV to report its power state and support secure Samsung Art Mode on port 8002. Pairing data stays in data/television.json. Save the per-TV upload registries with the rest of data. No Home Assistant is needed.
 
-Sync only transfers files in confirmed Art Mode. Only **Show on TV now** may send Wake-on-LAN, enter Art Mode and select the first slide. Wake requires a matching MAC address, TV support and network delivery. Apply the interval while in Art Mode. The native My Photos rotation can include other photos. Unverified old images are retained. Unpairing leaves photos on the TV.
+Sync only transfers files in confirmed Art Mode. Only **Show on TV now** may send Wake-on-LAN, enter Art Mode and select the first slide. Wake requires a matching MAC address, TV support and network delivery. Apply the interval while in Art Mode. The native My Photos rotation can include other photos. The TV offers nothing below 3 minutes, so the app changes the slides itself at 30 seconds and 1 minute. With **Change one or two photos at a time** the app does this at every interval to keep the order. Keep the NAS running for this. Slides pause while a new set is made or transferred. Unverified old images are retained. Unpairing leaves photos on the TV.
 
 ### Public iCloud album
 
-Enable the public website for a dedicated shared album. Anyone with the URL can view it. Check the URL in a private window. Use a public photos.icloud.com/shared/album/… or www.icloud.com/sharedalbum/#… link, not an invitation. Choose Public iCloud album, paste the link and save. Leave it blank on subsequent saves to keep the link. No Apple ID is required. Internet access is needed. The unofficial Apple interfaces may change. Test with non-sensitive images first.
+Enable the public website for a dedicated shared album. Anyone with the URL can view it. Check the URL in a private window. Use a public photos.icloud.com/shared/album/… or www.icloud.com/sharedalbum/#… link, not an invitation. Choose Shared iCloud albums → Add album, enter a name and paste the link. Tick one or more albums and save. Use Manage albums to rename or remove them. No Apple ID is required. Internet access is needed. The unofficial Apple interfaces may change. Test with non-sensitive images first.
 
-The first import may take time. The app polls every 15 minutes. An empty or unreachable album preserves previous slides. Storage settings control cache retention. The secret is in `data/album.key`. Select NAS and forget the saved link to disconnect. Disable public sharing separately at Apple. To remove copies, stop the container and inspect `data/icloud`, previews, output and the TV.
+The first import may take time. The app polls every 15 minutes. An empty or unreachable album preserves previous slides. Storage settings control cache retention. If one of the chosen albums is briefly unreachable, the previous slides stay until the next set is due. The links are kept in `data/albums.json`; a link from an earlier version (`data/album.key`) is adopted automatically. Remove an album under Manage albums to disconnect it. Disable public sharing separately at Apple. To remove copies, stop the container and inspect `data/icloud`, previews, output and the TV.
 
 ### Selection and privacy
 
@@ -185,3 +220,7 @@ If discovery fails, enter the TV’s private IPv4 address and test the connectio
 ### Updates and rollback
 
 Stop the service and make a verified backup of the entire project. Replace only source files. Keep .env, photos, data, output, existing mounts. Rebuild with the commands above. If necessary stop the new service, restore the previous source and matching saved data, then rebuild. See [testing](TESTING.md#english).
+
+### Prebuilt image
+
+GitHub builds and tests an Intel and ARM image for every change on `main`: `ghcr.io/dylan2531/frame-tv-moments:latest`. Use `compose.image.yaml` instead of `compose.yaml` so the NAS builds nothing. Redeploy the project to pull the newest image. To roll back, replace `latest` with the full commit ID of an earlier version. A private image requires a one-time sign-in to ghcr.io with a GitHub token that has `read:packages`.
