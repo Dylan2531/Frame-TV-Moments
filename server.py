@@ -1,7 +1,7 @@
 """Lokaal beheer en planning / Local administration and scheduling."""
 from gallery import *
 import icloud,storage
-import base64,hmac,io,tempfile
+import base64,hmac,io,tempfile,traceback
 from urllib.parse import urlsplit
 import frame_tv
 tv=frame_tv.Television()
@@ -24,10 +24,20 @@ trigger=threading.Event()
 guest_key=DATA/'guest-album.key'
 thumb_slots=threading.BoundedSemaphore(2)
 
-def prepare(group):
+def log_error(e):
+    # Alleen soort en plek, geen links of bestandsnamen. / Type and location only, never links or file names.
+    spot=' < '.join(f'{Path(f.filename).name}:{f.lineno}' for f in reversed(traceback.extract_tb(e.__traceback__)))
+    print(f'{type(e).__name__} {spot}',flush=True)
+
+def prepare(group,broken):
     keep=set()
-    for photo in group:
-        path=storage.materialize(photo,keep,icloud.download)
+    for photo in group.copy():
+        try:path=storage.materialize(photo,keep,icloud.download)
+        except icloud.Unreadable as e:
+            print(f'Foto overgeslagen / Photo skipped: {e}',flush=True)
+            broken.add(photo['id'])
+            group.remove(photo)
+            continue
         with Image.open(path) as im:
             w,h=im.size
             if im.getexif().get(274) in (5,6,7,8):w,h=h,w
@@ -114,14 +124,18 @@ def refresh(force=False,selection=None,guest_max=None,album_key=None):
     elif c['seasonal']:
         c.update(_queue=season_order(photos,ages,month),_quarter=q)
     color,note=palette(c); slides=[]
-    if 'kind' in photos[0]:c['_prepare']=prepare
+    broken=set()
+    if 'kind' in photos[0]:c['_prepare']=lambda group:prepare(group,broken)
     batch=storage.Batch()
     previous={slide['file']:slide for slide in state['slides']}
     used=set()
     try:
-        for i in range(c['amount']):
+        while len(slides)<c['amount'] and len(used|broken)<len(photos):
+            i=len(slides)
             status['message']=f'Collage {i+1} wordt gemaakt…'
             plan,last=choose(photos,hist,c,last)
+            status['bad']=bad+len(broken)
+            if not plan:continue
             pic=paint(plan,color,c)
             filename=f'frame-{i+1:03}.jpg'
             raw=render_bytes(pic,91)
@@ -132,7 +146,9 @@ def refresh(force=False,selection=None,guest_max=None,album_key=None):
             slides.append(dict(file=filename,n=len(plan),fileHash=hashlib.sha256(raw).hexdigest(),
                                previewHash=hashlib.sha256(preview).hexdigest()))
             used.update(last['ids'])
-            if len(used)==len(photos):break
+        if not slides:
+            status['message']='Geen leesbare foto’s in deze selectie. Bestaande collages blijven staan.'
+            return
         for _,path in batch.items:verify_slide(path,previous.get(path.name))
         obsolete=[]
         for old in state['slides'][len(slides):]:
@@ -205,7 +221,9 @@ def worker():
         except storage.Full:
             status.update(result='full',message='Opslaglimiet bereikt. De vorige reeks blijft staan.')
         except Exception as e:
-            status['message']='Verwerking mislukt. Controleer fotomappen en schrijfrechten. '+type(e).__name__
+            log_error(e)
+            hint='Controleer fotomappen en schrijfrechten.' if isinstance(e,PermissionError) else 'Details staan in het Docker-logboek.'
+            status['message']='Verwerking mislukt. '+hint+' '+type(e).__name__
         finally:status['busy']=False
         now=time.monotonic()
         if job.get('action') not in TV_ACTIONS+('storage','clean','clear'):
