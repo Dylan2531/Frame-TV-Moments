@@ -204,7 +204,7 @@ progress::-moz-progress-bar{background:#286149}
 <div id="tv" hidden><label for="duration">Wisseltijd op de tv</label>
 <div class="actions"><select id="duration"><option value="">Kies een tijd</option><option value="30s">30 sec</option><option value="1min">1 min</option><option value="3min">3 min</option><option value="5min">5 min</option><option value="15min">15 min</option><option value="1h">1 uur</option><option value="12h">12 uur</option><option value="1d">1 dag</option><option value="7d">7 dagen</option></select><button id="apply">Toepassen</button></div>
 <small id="durationHint">Zet de tv in Art Mode om de wisseltijd aan te passen.</small>
-<small id="ownHint" hidden>Bij 30 sec en 1 min wisselt de app de collages. Laat je NAS daarvoor aanstaan.</small></div>
+<small id="ownHint" hidden></small></div>
 </section>
 <div class="actions"><button id="sync">Nu synchroniseren</button><button id="pick">Foto’s voor visite</button></div>
 <p role="status" id="feedback"></p>
@@ -305,6 +305,8 @@ progress::-moz-progress-bar{background:#286149}
 <label class="check"><input type="checkbox" id="season">Kleur per seizoen</label></div>
 </section>
 <section><h3>Reeks</h3>
+<div id="gradualRow"><label class="check"><input type="checkbox" id="gradual">Wissel per keer één of twee foto’s</label>
+<small>De rest van de collage blijft staan. Zijn alle foto’s een keer vervangen, dan volgt een nieuwe collage.</small></div>
 <label class="row number" for="amount"><span>Maximaal aantal collages</span><input type="number" id="amount" min="1" max="60" required></label>
 <label class="row number" for="hours"><span>Nieuwe reeks na (uur)</span><input type="number" id="hours" min="1" max="168" required></label>
 </section>
@@ -406,6 +408,9 @@ const english={
  "Zoeken":"Search",
  "Meer opties":"More options",
  "Bij 30 sec en 1 min wisselt de app de collages. Laat je NAS daarvoor aanstaan.":"At 30 sec and 1 min the app changes the slides. Keep your NAS running.",
+ "De app wisselt de foto’s, zodat de collages in de goede volgorde komen. Laat je NAS daarvoor aanstaan.":"The app changes the photos, so the collages appear in the right order. Keep your NAS running.",
+ "Wissel per keer één of twee foto’s":"Change one or two photos at a time",
+ "De rest van de collage blijft staan. Zijn alle foto’s een keer vervangen, dan volgt een nieuwe collage.":"The rest of the collage stays. Once every photo has been replaced, a new collage follows.",
  "Zet de tv in Art Mode om de wisseltijd aan te passen.":"Switch the TV to Art Mode to change the interval.",
  "Zet de tv aan en verbind hem met hetzelfde netwerk als de NAS. Bevestig daarna het koppelverzoek op de tv.":"Turn the TV on and connect it to the same network as the NAS. Then accept the pairing prompt on the TV.",
  "IP-adres van de tv":"TV IP address",
@@ -462,6 +467,8 @@ while(walker.nextNode()){
 function rangeHint(){
  const max=+el('counts').querySelector(':checked')?.value
  if(!max)return
+ // Bij één foto per dia valt er niets te bewaren. / With one photo per slide there is nothing to keep.
+ el('gradualRow').hidden=max===1
  const min=max===2?1:2
  el('rangeHint').textContent=max===1?(en?'One photo per slide.':'Eén foto per dia.'):(en?'Varies between '+min+' and '+max+' photos.':'Wisselt tussen '+min+' en '+max+' foto’s.')
 }
@@ -662,7 +669,7 @@ function show(j){
   b.setAttribute('aria-current',String(i===k))
  })
  el('hero').replaceChildren(buttons[i].firstChild.cloneNode())
- el('caption').textContent=(i+1)+(en?' of ':' van ')+a.length+' · '+a[i].n+(en?(a[i].n===1?' photo':' photos'):(a[i].n===1?' foto':' foto’s'))
+ el('caption').textContent=(i+1)+(en?' of ':' van ')+a.length+' · '+a[i].n+(en?(a[i].n===1?' photo':' photos'):(a[i].n===1?' foto':' foto’s'))+(a[i].changed?', '+a[i].changed+(en?' new':' nieuw'):'')
  const b=buttons[i];el('strip').scrollLeft=b.offsetLeft-el('strip').offsetLeft-120
 }
 let diskLoaded=false,diskPending='',diskRevision=0
@@ -851,7 +858,9 @@ function controls(){
    el('duration').dataset.saved=data.duration
    el('duration').value=data.duration
  }
- el('ownHint').hidden=!['30s','1min'].includes(el('duration').value)
+ const steps=data.slides.some(s=>s.changed)
+ el('ownHint').hidden=!steps&&!['30s','1min'].includes(el('duration').value)
+ el('ownHint').textContent=t(steps?'De app wisselt de foto’s, zodat de collages in de goede volgorde komen. Laat je NAS daarvoor aanstaan.':'Bij 30 sec en 1 min wisselt de app de collages. Laat je NAS daarvoor aanstaan.')
  el('apply').disabled=busy||data.mode!=='art'||!el('duration').value
  const results=en?{full:'Storage limit reached. Check Storage.',local:'Your slideshow is up to date.'}:
  {full:'Opslaglimiet bereikt. Controleer Opslagbeheer.',local:'Je reeks is bijgewerkt.'}
@@ -942,7 +951,7 @@ async function update(){
  if(!ready){
  for(let key of ['gap','hours','amount'])el(key).value=c[key]
  for(const box of el('style').querySelectorAll('input'))box.checked=box.value===c.style
- for(let key of ['fit','season','seasonal'])el(key).checked=c[key]
+ for(let key of ['fit','season','seasonal','gradual'])el(key).checked=c[key]
  for(let box of el('counts').querySelectorAll('input'))box.checked=Math.max(...c.counts)===+box.value
  for(const box of el('layouts').querySelectorAll('input'))box.checked=box.value===c.layout
  rangeHint();layoutUI();styleUI()
@@ -971,7 +980,7 @@ async function update(){
 function collect(){
  const c={counts:Array.from(el('counts').querySelectorAll(':checked'),b=>+b.value)}
  for(const k of ['gap','amount','hours'])c[k]=+el(k).value
- for(const k of ['fit','season','seasonal'])c[k]=el(k).checked
+ for(const k of ['fit','season','seasonal','gradual'])c[k]=el(k).checked
  c.style=el('style').querySelector(':checked')?.value;c.layout=layoutValue()
  c.clouds=data.clouds.filter(a=>picked.has(a.id)).map(a=>a.id)
  c.source=el('source').value;c.album=c.source==='icloud'?'':el('album').value

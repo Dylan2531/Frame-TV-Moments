@@ -2,6 +2,10 @@
 
 ## 1.2 · develop
 
+### Foto voor foto wisselen / Photo by photo
+
+- Per wissel komen er één of twee nieuwe foto's in de collage. De rest blijft op zijn plek. Zijn alle foto's een keer vervangen, dan volgt een nieuwe collage. Zo gaat de app rustiger door je foto's. Uitzetten kan bij **Reeks**. De app bepaalt hierbij de volgorde op de tv, dus laat de NAS aanstaan. / Each change brings one or two new photos into the collage while the rest stays put. Once every photo has been replaced, a new collage follows, so your photos last longer. Turn it off under **Slideshow**. The app controls the order on the TV, so keep the NAS running.
+
 ### Meerdere gedeelde albums / Several shared albums
 
 - Bewaar tot 30 gedeelde iCloud-albums met een eigen naam en vink aan welke je wilt tonen. Een foto die in meer gekozen albums staat, telt één keer mee als Apple hem als hetzelfde bestand herkent. Verwijderen vraagt bevestiging met de naam erbij. Je bestaande link blijft werken en heet eerst **Mijn iCloud-album**. / Keep up to 30 named shared iCloud albums and tick the ones to show. A photo in several chosen albums counts once if Apple reports the same file. Removing asks for confirmation and shows the name. Your existing link keeps working and starts out as **Mijn iCloud-album**.
