@@ -319,7 +319,8 @@ def worker():
                 job=dict(action='poll')
             # De tv-controle blokkeert de knoppen niet. Een opdracht wacht op de controle.
             # A background TV check never locks the controls. New jobs queue behind it.
-            status['busy']=job.get('action')!='poll'
+            # Albums tellen gebeurt ook op de achtergrond. / Counting albums runs in the background too.
+            status['busy']=job.get('action') not in ('poll','count')
             pending.clear();trigger.clear()
         try:run_job(job)
         except storage.Full:
@@ -335,6 +336,9 @@ def worker():
         if job.get('action')=='poll' or next_tv<=now:next_tv=now+tv.wait()
         deadline=min(next_check,next_tv) if tv.config else next_check
         trigger.wait(max(0,deadline-now))
+
+def occupied():
+    return status['busy'] or (trigger.is_set() and pending.get('action')!='count')
 
 def require(condition):
     if not condition:raise ValueError()
@@ -413,7 +417,7 @@ class App(BaseHTTPRequestHandler):
                     ImageOps.exif_transpose(im).convert('RGB').save(buf,'JPEG')
                     return self.respond(buf.getvalue(),'image/jpeg')
             except Exception:return self.respond(code=404)
-        if path=='/state':return self.respond(json.dumps(dict(**tv.public(),**{**status,'busy':status['busy'] or trigger.is_set()},clouds=[dict(id=i,name=a['name'],photos=counts.get(i)) for i,a in list(library.items())],config=cfg,**{k:v for k,v in state.items() if k not in ('history','last','signature','ages')})).encode(),'application/json')
+        if path=='/state':return self.respond(json.dumps(dict(**tv.public(),**{**status,'busy':occupied()},clouds=[dict(id=i,name=a['name'],photos=counts.get(i)) for i,a in list(library.items())],config=cfg,**{k:v for k,v in state.items() if k not in ('history','last','signature','ages')})).encode(),'application/json')
         if path[1:] in [s['file'] for s in state['slides']]:
             try:return self.respond((DATA/path[1:]).read_bytes(),'image/jpeg')
             except OSError:pass
@@ -426,7 +430,7 @@ class App(BaseHTTPRequestHandler):
             return self.respond(b'ok',headers=[self.cookie(clear=True)])
         if self.path not in ('/make','/control') or self.headers.get('X-Frame')!='1':return self.respond(code=403)
         with lock:
-            if status['busy'] or trigger.is_set():return self.respond(code=409)
+            if occupied():return self.respond(code=409)
             try:
                 size=int(self.headers['Content-Length'])
                 if not 0<size<8192:raise ValueError()

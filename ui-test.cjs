@@ -56,17 +56,26 @@ const assert=require('node:assert/strict')
    await page.click('#closeTV')
    await page.selectOption('#source','icloud')
    // Albums op naam toevoegen, wijzigen en verwijderen / Add, rename and remove named albums
-   const idle=()=>page.waitForFunction(async()=>!(await (await fetch('/state')).json()).busy,null,{timeout:60000})
+   const idle=async()=>{
+    for(let n=0;n<240;n++){
+     if(!(await (await page.request.get('http://127.0.0.1:8789/state')).json()).busy){
+      await page.evaluate(()=>update())
+      return
+     }
+     await page.waitForTimeout(250)
+    }
+    throw Error('busy')
+   }
    assert(await page.locator('#clouds label').count()===0)
+   await idle()
    await page.click('#manageAlbums')
    for(const [name,code] of [['Kids','B12abcdefg'],['Alle reizen van ons gezin','B12hijklmn']]){
-    await idle()
+    // Meteen achter elkaar, zonder op de controle te wachten / Back to back, without waiting for the check
     await page.fill('#albumName',name)
     await page.fill('#link','https://www.icloud.com/sharedalbum/#'+code)
     await page.click('#addAlbum')
     await page.locator('#albumList li').filter({hasText:name}).waitFor()
    }
-   await idle()
    await page.fill('#albumName','kids');await page.fill('#link','https://www.icloud.com/sharedalbum/#B12zzzzzzz')
    await page.click('#addAlbum')
    await page.waitForSelector('#albumResult.danger')
