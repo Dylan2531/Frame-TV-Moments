@@ -76,7 +76,7 @@ nav button{width:44px;padding:0;font-size:21px;line-height:1}
 #tv small{margin-top:7px}
 #tvNotice,#feedback{font-size:14px}
 #tvNotice{margin-top:12px}
-#tvNotice:empty,#feedback:empty,#tvResult:empty,#diskResult:empty,#pickResult:empty,#saveResult:empty,#error:empty,#cloudStatus:empty,#seasonInfo:empty,#diskWarning:empty{display:none}
+#tvNotice:empty,#feedback:empty,#tvResult:empty,#diskResult:empty,#albumResult:empty,#pickResult:empty,#saveResult:empty,#error:empty,#cloudStatus:empty,#seasonInfo:empty,#diskWarning:empty{display:none}
 footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;font-size:13px;color:var(--soft)}
 footer .actions{gap:0;margin-right:-10px}
 
@@ -138,7 +138,17 @@ dialog .actions{margin-top:18px}
 details{margin-top:16px;border-top:1px solid #eceee9}
 summary{padding:12px 0 6px;font-weight:600;font-size:14px;cursor:pointer}
 #tvSummary,#tvResult,#diskResult,#pickResult{font-size:14px}
-#tvResult,#diskResult,#pickResult{font-weight:600;margin-top:12px}
+#tvResult,#diskResult,#pickResult,#albumResult{font-size:14px;font-weight:600;margin-top:12px}
+#clouds label{margin:0;padding:9px 0;overflow-wrap:anywhere}
+#clouds small,#albumList small{overflow-wrap:anywhere}
+#clouds:empty{display:none}
+#clouds+.actions{margin:6px 0 8px}
+#albumList{list-style:none;margin:8px 0 0;padding:0}
+#albumList li{border-bottom:1px solid #eceee9;padding:10px 0;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px}
+#albumList li>div:first-child{flex:1 1 170px;min-width:0;overflow-wrap:anywhere}
+#albumList .actions{gap:0;margin:0 -10px}
+#albumList form{flex:1}
+#albumForm h3{margin-top:20px}
 #pairedActions{border-top:1px solid #eceee9;padding-top:14px}
 .diskSummary,.diskSettings{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .diskSummary{background:var(--tint);border-radius:12px;padding:14px 16px;margin:10px 0 14px}
@@ -219,6 +229,18 @@ progress::-moz-progress-bar{background:#286149}
 </form>
 <div id="pairedActions" class="actions"><button id="testTV">Verbinding testen</button><button id="seeCurrent">Huidige collage bekijken</button><button id="repairTV">Opnieuw koppelen</button><button id="disconnectTV" class="danger">Ontkoppelen</button></div>
 </dialog>
+<dialog id="albums" aria-labelledby="albumsTitle">
+<div class="row"><h2 id="albumsTitle" tabindex="-1" autofocus>Gedeelde albums</h2><button id="closeAlbums" class="quiet">Sluiten</button></div>
+<ul id="albumList"></ul>
+<form id="albumForm"><h3>Album toevoegen</h3>
+<label for="albumName">Naam</label><input id="albumName" maxlength="60" autocomplete="off" required>
+<small>Bijvoorbeeld Kids, Alle reizen of Verjaardag.</small>
+<label for="link">Openbare albumlink</label>
+<input id="link" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://photos.icloud.com/shared/album/…" required>
+<small>Iedereen met deze link kan de foto’s bekijken.</small>
+<div class="actions"><button id="addAlbum" class="primary">Album toevoegen</button></div></form>
+<p id="albumResult" role="status"></p>
+</dialog>
 <dialog id="disk" aria-labelledby="diskTitle">
 <div class="row"><h2 id="diskTitle" tabindex="-1" autofocus>Opslagbeheer</h2><button id="closeDisk" class="quiet">Sluiten</button></div>
 <div class="diskSummary"><div><small>Gebruikt door de app</small><strong id="diskTotal">…</strong></div><div><small>Vrij op de NAS</small><strong id="diskFree">…</strong></div></div>
@@ -263,12 +285,13 @@ progress::-moz-progress-bar{background:#286149}
 <p id="locked" class="note" hidden>Tijdens de visitestand kun je dit niet wijzigen. Hervat eerst je normale reeks.</p>
 <form id="form"><fieldset id="fields" disabled>
 <section><h3>Foto’s</h3>
-<label for="source">Fotobron</label><select id="source" onchange="sourceUI()"><option value="nas">Map op de NAS</option><option value="icloud">Openbaar iCloud-album</option></select>
+<label for="source">Fotobron</label><select id="source" onchange="sourceUI()"><option value="nas">Map op de NAS</option><option value="icloud">Gedeelde iCloud-albums</option></select>
 <div id="local"><label for="album">Album op de NAS</label><select id="album"></select>
-<label id="unlink" class="check" hidden><input type="checkbox" id="forget">Opgeslagen iCloud-link wissen</label></div>
-<div id="cloud" hidden><label for="link" id="linkLabel">Openbare albumlink</label>
-<input id="link" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://photos.icloud.com/…">
-<small id="cloudStatus"></small><small>Iedereen met deze link kan de foto’s bekijken. Gebruik daarom een apart album voor de tv.</small></div>
+</div>
+<div id="cloud" hidden><div class="lbl" id="cloudsLabel">Welke albums wil je tonen?</div>
+<div id="clouds" role="group" aria-labelledby="cloudsLabel"></div>
+<div class="actions"><button type="button" id="manageAlbums">Albums beheren</button></div>
+<small id="cloudStatus"></small></div>
 <label class="check"><input type="checkbox" id="seasonal">Foto’s uit dit seizoen eerst</label>
 <small>Uit alle jaren. Zijn het er te weinig, dan vullen we aan met andere foto’s.</small><small id="seasonInfo" style="margin-left:27px"></small>
 </section>
@@ -297,8 +320,18 @@ const english={
  "Verbinding testen":"Test connection",
  "Huidige collage bekijken":"View current slide",
  "Ontkoppelen":"Unpair",
- "Plak de openbare link van je gedeelde iCloud-album en sla de instellingen op.":"Paste your public shared iCloud album link and save the settings.",
- "Nog geen album gekoppeld":"No album linked yet",
+ "Kies een gedeeld iCloud-album en sla de instellingen op.":"Choose a shared iCloud album and save the settings.",
+ "Voeg een gedeeld iCloud-album toe.":"Add a shared iCloud album.",
+ "Nog geen album gekozen":"No album chosen yet",
+ "Gedeelde iCloud-albums":"Shared iCloud albums",
+ "Gedeelde albums":"Shared albums",
+ "Welke albums wil je tonen?":"Which albums do you want to show?",
+ "Albums beheren":"Manage albums",
+ "Album toevoegen":"Add album",
+ "Naam":"Name",
+ "Bijvoorbeeld Kids, Alle reizen of Verjaardag.":"For example Kids, All trips or Birthday.",
+ "Iedereen met deze link kan de foto’s bekijken.":"Anyone with this link can view the photos.",
+ "Kies minstens één album.":"Choose at least one album.",
  "Opslaglimiet bereikt. De vorige reeks blijft staan.":"Storage limit reached. Previous slides are preserved.",
  "Opslagbeheer":"Storage",
  "Ongebruikt bewaren (dagen)":"Keep unused files (days)",
@@ -332,9 +365,7 @@ const english={
  "Samenstelling":"Settings",
  "Fotobron":"Photo source",
  "Map op de NAS":"NAS folder",
- "Openbaar iCloud-album":"Public iCloud album",
  "Album op de NAS":"NAS album",
- "Opgeslagen iCloud-link wissen":"Forget saved iCloud link",
  "Openbare albumlink":"Public album link",
  "Foto’s uit dit seizoen eerst":"Prefer photos from this season",
  "Maximaal aantal foto’s per collage":"Maximum photos per collage",
@@ -361,10 +392,9 @@ const english={
  "Controleer de openbare link. De vorige reeks blijft staan.":"Check your public link. Previous slides are retained.",
  "Geen leesbare foto’s in deze selectie. Bestaande collages blijven staan.":"No readable photos in this selection. Existing slides are retained.",
  "Alle mappen":"All folders",
- "Laat leeg om de link te behouden":"Leave blank to keep the current link",
  "Geen verbinding met Frame TV Moments.":"Cannot reach Frame TV Moments.",
  "Kies minstens één aantal.":"Choose at least one photo count.",
- "Opslaan mislukt. Controleer de link of map en probeer opnieuw.":"Could not save. Check the link or folder and retry.",
+ "Opslaan mislukt. Controleer de albums of map en probeer opnieuw.":"Could not save. Check the albums or folder and retry.",
  "De app is nog bezig. Probeer het zo opnieuw.":"The app is still working. Try again in a moment.",
  "Instellingen":"Settings",
  "Voorbeeld":"Preview",
@@ -401,8 +431,6 @@ const english={
  "Foto’s":"Photos",
  "Collage":"Collage",
  "Reeks":"Slideshow",
- "Iedereen met deze link kan de foto’s bekijken. Gebruik daarom een apart album voor de tv.":"Anyone with this link can view the photos, so use a separate album for the TV.",
- "Andere albumlink":"Different album link",
  "Uit alle jaren. Zijn het er te weinig, dan vullen we aan met andere foto’s.":"From all years. If there are too few, we add other photos.",
  "Nieuwe reeks maken":"Make new slideshow",
  "Ongedaan maken":"Undo",
@@ -490,7 +518,8 @@ function moment(time){
 }
 function message(s){
  if(!en)return s
- return t(s).replace(/^Collage (\d+) wordt gemaakt…$/,'Generating slide $1…')
+ return t(s).replace(/^Album niet bereikbaar: (.*)\. De vorige reeks blijft staan\.$/,'Album unavailable: $1. Previous slides are retained.')
+ .replace(/^Collage (\d+) wordt gemaakt…$/,'Generating slide $1…')
  .replace('Verwerking mislukt.','Processing failed.').replace('Controleer fotomappen en schrijfrechten.','Check folders and write permissions.')
  .replace('Details staan in het Docker-logboek.','See the Docker log for details.')
  .replace(' foto’s · ',' photos · ').replace(' downloads mislukt',' downloads failed').replace(' van ',' of ').replace(/^(\d+) foto’s$/,'$1 photos')
@@ -499,10 +528,105 @@ function sourceUI(){
  if(!data)return
  const cloud=el('source').value==='icloud'
  el('local').hidden=cloud;el('cloud').hidden=!cloud
- el('link').required=cloud&&!data.linked
- el('unlink').hidden=!data.linked
- el('linkLabel').textContent=data.linked?t('Andere albumlink'):t('Openbare albumlink')
- el('link').placeholder=data.linked?t('Laat leeg om de link te behouden'):'https://photos.icloud.com/…'
+ cloudsUI()
+}
+// Albums kiezen en beheren / Choose and manage albums
+let picked=new Set(),editing=''
+function albumInfo(a){
+ return a.photos<0?(en?'Empty or unavailable':'Leeg of niet bereikbaar'):a.photos==null?(en?'Not checked yet':'Nog niet gecontroleerd'):a.photos+(en?(a.photos===1?' photo':' photos'):(a.photos===1?' foto':' foto’s'))
+}
+function cloudsUI(){
+ for(const id of picked)if(!data.clouds.some(a=>a.id===id))picked.delete(id)
+ el('manageAlbums').textContent=t(data.clouds.length?'Albums beheren':'Album toevoegen')
+ el('manageAlbums').className=data.clouds.length?'':'primary'
+ el('cloudsLabel').hidden=!data.clouds.length
+ const key=JSON.stringify([en,data.clouds,data.config.clouds,data.config.source])
+ for(const box of el('clouds').querySelectorAll('input'))box.checked=picked.has(box.value)
+ if(el('clouds').dataset.key===key)return
+ el('clouds').dataset.key=key
+ const focused=el('clouds').contains(document.activeElement)&&document.activeElement.value
+ el('clouds').replaceChildren(...data.clouds.map(a=>{
+  const label=document.createElement('label'),box=document.createElement('input'),text=document.createElement('span'),info=document.createElement('small')
+  label.className='check';box.type='checkbox';box.value=a.id;box.checked=picked.has(a.id)
+  // input komt voor de controle op wijzigingen, change erna. / input runs before the unsaved check, change after it.
+  box.oninput=()=>{box.checked?picked.add(a.id):picked.delete(a.id)}
+  info.textContent=albumInfo(a);text.append(a.name,info);label.append(box,text)
+  return label
+ }))
+ if(focused)el('clouds').querySelector('[value="'+focused+'"]')?.focus()
+ if(!editing)albumListUI()
+}
+function albumListUI(){
+ el('albumList').replaceChildren(...data.clouds.map(a=>{
+  const row=document.createElement('li'),text=document.createElement('div'),strong=document.createElement('strong'),info=document.createElement('small')
+  const shown=data.config.source==='icloud'&&data.config.clouds.includes(a.id)
+  if(editing===a.id){
+   const form=document.createElement('form'),box=document.createElement('div'),input=document.createElement('input'),save=document.createElement('button')
+   box.className='withButton';input.value=a.name;input.maxLength=60;input.required=true
+   input.setAttribute('aria-label',t('Naam'))
+   input.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();editing='';albumListUI()}}
+   save.className='primary';save.textContent=t('Opslaan')
+   form.onsubmit=async e=>{
+    e.preventDefault()
+    if(await albumAction('albumRename',{id:a.id,name:input.value},en?'Name saved.':'Naam opgeslagen.')){editing='';albumListUI()}
+   }
+   box.append(input,save);form.append(box);row.append(form)
+   return row
+  }
+  strong.textContent=a.name;info.textContent=albumInfo(a)+(shown?(en?' · in your slideshow':' · in je reeks'):'')
+  text.append(strong,info)
+  const actions=document.createElement('div'),rename=document.createElement('button'),remove=document.createElement('button')
+  actions.className='actions';rename.className='quiet';remove.className='quiet danger'
+  rename.textContent=en?'Rename':'Naam wijzigen';remove.textContent=en?'Remove':'Verwijderen'
+  rename.setAttribute('aria-label',rename.textContent+': '+a.name);remove.setAttribute('aria-label',remove.textContent+': '+a.name)
+  rename.onclick=()=>{editing=a.id;albumListUI();el('albumList').querySelector('input').select()}
+  remove.onclick=()=>{
+   const question=en?'Remove album “'+a.name+'” ('+albumInfo(a).toLowerCase()+') from the app?'+(shown?' It is in your slideshow now.':'')+' The photos stay in iCloud.'
+    :'Album ‘'+a.name+'’ ('+albumInfo(a).toLowerCase()+') uit de app verwijderen?'+(shown?' Het staat nu in je reeks.':'')+' De foto’s in iCloud blijven bewaard.'
+   if(confirm(question))albumAction('albumRemove',{id:a.id},en?'“'+a.name+'” removed.':'‘'+a.name+'’ is verwijderd.')
+  }
+  actions.append(rename,remove);row.append(text,actions)
+  return row
+ }))
+}
+async function albumAction(action,options,done){
+ el('albumResult').className='';el('albumResult').textContent=en?'Working…':'Bezig…'
+ try{
+  const r=signedIn(await fetch('/control',{method:'POST',headers:{'X-Frame':'1'},body:JSON.stringify({action,...options})}))
+  if(!r.ok)throw Error(r.status===409?'busy':await r.text())
+  await update()
+  el('albumResult').textContent=done
+  el('albumResult').scrollIntoView({block:'nearest'})
+  return true
+ }catch(e){
+  const reasons={busy:['De app is nog bezig. Probeer het zo opnieuw.','The app is still working. Try again in a moment.'],
+   name:['Vul een naam in van maximaal 60 tekens.','Enter a name of up to 60 characters.'],
+   taken:['Je hebt al een album met deze naam.','You already have an album with this name.'],
+   known:['Deze albumlink staat al in de lijst.','This album link is already in the list.'],
+   full:['Je kunt maximaal 30 albums bewaren.','You can keep up to 30 albums.'],
+   link:['Deze link werkt niet. Kopieer de openbare link van je gedeelde iCloud-album.','This link does not work. Copy the public link of your shared iCloud album.']}
+  el('albumResult').className='danger'
+  el('albumResult').textContent=(reasons[e.message]||['Dat lukte niet. Probeer het opnieuw.','That did not work. Try again.'])[en?1:0]
+  el('albumResult').scrollIntoView({block:'nearest'})
+ }
+}
+el('manageAlbums').onclick=()=>{
+ editing='';el('albumResult').textContent='';albumListUI()
+ el('albums').showModal()
+}
+el('closeAlbums').onclick=()=>el('albums').close()
+el('albums').onclose=()=>{editing='';el('albumForm').reset()}
+el('albumForm').onsubmit=async e=>{
+ e.preventDefault()
+ const known=new Set(data.clouds.map(a=>a.id)),first=!picked.size
+ if(!await albumAction('albumAdd',{name:el('albumName').value,link:el('link').value.trim()},''))return
+ el('albumForm').reset()
+ // Het eerste album staat meteen aangevinkt. / The first album is ticked right away.
+ const added=data.clouds.find(a=>!known.has(a.id))
+ if(first&&added){picked.add(added.id);cloudsUI();dirtyUI()}
+ el('albumResult').textContent=first?(en?'Added and selected. Close this window and save to show it.':'Toegevoegd en aangevinkt. Sluit dit venster en sla op om het te tonen.')
+  :(en?'Added. Tick the album in the settings to show it.':'Toegevoegd. Vink het album aan bij de instellingen om het te tonen.')
+ el('albumResult').scrollIntoView({block:'nearest'})
 }
 let saving=false,revision=0,data,i=0,stamp=-1,ready=false
 for(let n=1;n<=6;n++)el('counts').insertAdjacentHTML('beforeend','<label><input type="radio" name="maximum" value="'+n+'"><span>'+n+'</span></label>')
@@ -821,10 +945,10 @@ async function update(){
  for(let box of el('counts').querySelectorAll('input'))box.checked=Math.max(...c.counts)===+box.value
  for(const box of el('layouts').querySelectorAll('input'))box.checked=box.value===c.layout
  rangeHint();layoutUI();styleUI()
- el('px').value=c.gap+' px';ready=true;el("fields").disabled=false;el("source").value=c.source
+ el('px').value=c.gap+' px';picked=new Set(c.clouds);ready=true;el("fields").disabled=false;el("source").value=c.source
  }
  sourceUI()
- el('cloudStatus').textContent=message(data.cloud||'')
+ el('cloudStatus').textContent=/^\d+ foto’s$/.test(data.cloud)?'':message(data.cloud||'')
  el('make').disabled=data.busy||saving
  dirtyUI()
  const used=data.used||data.total,some=data.slides.length&&used<data.total&&!data.guest?.length
@@ -848,13 +972,13 @@ function collect(){
  for(const k of ['gap','amount','hours'])c[k]=+el(k).value
  for(const k of ['fit','season','seasonal'])c[k]=el(k).checked
  c.style=el('style').querySelector(':checked')?.value;c.layout=layoutValue()
+ c.clouds=data.clouds.filter(a=>picked.has(a.id)).map(a=>a.id)
  c.source=el('source').value;c.album=c.source==='icloud'?'':el('album').value
  return c
 }
 function isDirty(){
  const c=collect(),old=data.config
- return Object.keys(c).some(k=>k==='counts'?c.counts[0]!==Math.max(...old.counts):k==='album'?c.source==='nas'&&c.album!==old.album:c[k]!==old[k])
-  ||c.source==='icloud'&&!!el('link').value.trim()||c.source==='nas'&&el('forget').checked
+ return Object.keys(c).some(k=>k==='counts'?c.counts[0]!==Math.max(...old.counts):k==='album'?c.source==='nas'&&c.album!==old.album:k==='clouds'?c.clouds.join()!==old.clouds.join():c[k]!==old[k])
 }
 function dirtyUI(){
  if(!data||!ready)return
@@ -870,7 +994,7 @@ function setStatus(text,busy=false){
  el('status').className='note '+(busy?'busy':'problem')
 }
 el('undo').onclick=()=>{
- el('link').value='';el('forget').checked=false;el('album').value=data.config.album
+ el('album').value=data.config.album
  ready=false;el('error').textContent=''
  update()
 }
@@ -879,17 +1003,15 @@ el('form').onsubmit=async e=>{
  e.preventDefault();if(saving||!ready||data.busy)return
  const c=collect()
  if(!c.counts.length){el('error').textContent=t('Kies minstens één aantal.');return}
- if(c.source==='icloud')c.link=el('link').value.trim()
- else c.forget=el('forget').checked
+ if(c.source==='icloud'&&!c.clouds.length){el('error').textContent=t('Kies minstens één album.');return}
  el('saveResult').textContent='';saving=true;el('fields').disabled=true;el('make').disabled=true;el('error').textContent=''
  try{
   lastAction='make';failure=''
   const r=signedIn(await fetch('/make',{method:'POST',headers:{'X-Frame':'1'},body:JSON.stringify(c)}))
   if(!r.ok)throw Error(r.status)
-  el('link').value='';el('forget').checked=false
   el('saveResult').textContent=en?'Saved. Your new slideshow is being made.':'Opgeslagen. Je nieuwe reeks wordt gemaakt.'
   if(matchMedia('(max-width:960px)').matches){el('slides').focus({preventScroll:true});el('slides').scrollIntoView()}
- }catch(e){el('error').textContent=e.message==='409'?t('De app is nog bezig. Probeer het zo opnieuw.'):c.link?t('Deze link werkt niet. Kopieer de openbare link van je gedeelde iCloud-album.'):t('Opslaan mislukt. Controleer de link of map en probeer opnieuw.')}
+ }catch(e){el('error').textContent=e.message==='409'?t('De app is nog bezig. Probeer het zo opnieuw.'):t('Opslaan mislukt. Controleer de albums of map en probeer opnieuw.')}
  saving=false;el('fields').disabled=false;await update()
 }
 // Vegen over het voorbeeld / Swipe the preview
@@ -901,13 +1023,13 @@ el('hero').addEventListener('touchend',e=>{
  if(Math.abs(moved)>45)show(i+(moved<0?1:-1))
 })
 document.addEventListener('keydown',e=>{
- if(el('television').open||el('disk').open||el('picker').open||e.target.closest('input,select,textarea')||!data?.slides.length)return
+ if(el('television').open||el('disk').open||el('albums').open||el('picker').open||e.target.closest('input,select,textarea')||!data?.slides.length)return
  if(e.key==='ArrowLeft')show(i-1)
  if(e.key==='ArrowRight')show(i+1)
 })
 // Klik naast het venster sluit het, behalve bij een fotoselectie.
 // Clicking outside closes a dialog, except while selecting photos.
-for(const box of [el('television'),el('disk')])box.addEventListener('pointerdown',e=>{
+for(const box of [el('television'),el('disk'),el('albums')])box.addEventListener('pointerdown',e=>{
  const area=box.getBoundingClientRect()
  if(e.target===box&&(e.clientX<area.left||e.clientX>area.right||e.clientY<area.top||e.clientY>area.bottom))box.close()
 })
