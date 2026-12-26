@@ -5,11 +5,21 @@ const assert=require('node:assert/strict')
  const browser=await chromium.launch()
  try {
   for(const [locale,width] of [['nl-NL',390],['en-GB',1366],['en-GB',320],['nl-NL',1280]]){
-   const page=await browser.newPage({locale,viewport:{width,height:870},
-    httpCredentials:{username:'frame',password:process.env.TEST_PASSWORD}})
+   const page=await browser.newPage({locale,viewport:{width,height:870}})
    const errors=[]
    page.on('pageerror',error=>errors.push(error.message))
+   const signIn=async password=>{
+    await page.fill('#password',password)
+    await page.click('#go')
+   }
    await page.goto('http://127.0.0.1:8789/')
+   await page.waitForURL('**/login')
+   assert.equal(await page.innerText('#go'),locale==='nl-NL'?'Inloggen':'Sign in')
+   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+   await page.screenshot({path:'screen-login-'+width+'.png'})
+   await signIn('onjuist')
+   await page.waitForSelector('#error:not(:empty)')
+   await signIn(process.env.TEST_PASSWORD)
    await page.waitForSelector('#make:enabled')
    assert.equal(await page.locator('h1').innerText(),locale==='nl-NL'?'Je fotoreeks':'Your slideshow')
    await page.waitForSelector('#hero img')
@@ -51,6 +61,19 @@ const assert=require('node:assert/strict')
    assert.equal(await page.inputValue('#hours'),'48')
    assert(await page.locator('#layouts [value=Vormen]').isChecked())
    assert.equal(await page.inputValue('#album'),'Studio')
+   // Zonder verbinding verschijnt uitleg / An explanation appears without a connection
+   await page.evaluate(()=>navigator.serviceWorker.ready)
+   await page.context().setOffline(true)
+   await page.reload()
+   assert.match(await page.innerText('h1'),/NAS/)
+   await page.context().setOffline(false)
+   await page.click('a')
+   await page.waitForSelector('#make:enabled')
+   const session=await page.context().newCDPSession(page)
+   assert.deepEqual((await session.send('Page.getInstallabilityErrors')).installabilityErrors.filter(e=>e.errorId!=='in-incognito'),[])
+   await page.click('#logout')
+   await page.waitForURL('**/login')
+   assert.equal((await page.request.get('http://127.0.0.1:8789/state')).status(),401)
    assert.deepEqual(errors,[])
    await page.close()
   }
