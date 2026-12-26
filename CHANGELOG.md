@@ -7,6 +7,12 @@
 - Kies onder **Lay-out** uit Plakboek (standaard), Zwevend, Mozaïek, Vormen, Diagonaal, Blikvanger en Raster (de vorige stijl). Met Afwisselend krijgt elke collage een andere lay-out. Bij bijwerken maakt de app een nieuwe reeks in de plakboekstijl.
 - Choose Scrapbook (default), Floating, Mosaic, Shapes, Diagonal, Spotlight or Grid (the previous style) under **Layout**. Mix it up gives every slide a different layout. Updating generates a new scrapbook set.
 
+### Inloggen en telefoon-app / Sign-in and phone app
+
+- Een eigen inlogpagina vervangt het browservenster. Je vult alleen het wachtwoord in en blijft 90 dagen ingelogd. Uitloggen staat onder de fotoreeks. / A sign-in page replaces the browser prompt. Enter only the password and stay signed in for 90 days. Sign out below the slideshow.
+- Zet de app op het beginscherm van je telefoon. [Android vereist HTTPS voor een volledige installatie](INSTALL.md#inloggen-en-op-je-telefoon-zetten). / Add the app to your phone's home screen. Full installation on Android requires HTTPS.
+- Scripts die HTTP Basic gebruikten, moeten nu aanmelden via `/login`. / Scripts that used HTTP Basic must now sign in through `/login`.
+
 ### Opgelost / Fixed
 
 - JPEG’s met een extra beeld erin (MPO), zoals iPhones die maken, werken nu ook uit iCloud. Een onleesbare foto wordt overgeslagen en stopt niet langer de hele reeks. Het Docker-logboek toont waar een fout optrad. / JPEGs with an embedded extra image (MPO), as written by iPhones, now work from iCloud. An unreadable photo is skipped instead of stopping the whole set. The Docker log shows where an error occurred.

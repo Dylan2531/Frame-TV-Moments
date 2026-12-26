@@ -1,0 +1,66 @@
+<!doctype html><html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Inloggen · Frame TV Moments</title>
+<link rel="manifest" href="/app.webmanifest"><link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/icon-192.png"><meta name="theme-color" content="#f7f6f1"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Frame TV">
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;display:flex;flex-direction:column;background:#f7f6f1;color:#213831;font:16px/1.5 system-ui}
+header{display:flex;justify-content:flex-end;padding:16px 5% 0}
+main{margin:auto;width:min(390px,88%);padding:16px 0 9vh}
+svg{display:block;width:100%;outline:6px solid #302c25;outline-offset:-1px;box-shadow:0 15px 32px #4034221c;background:#ece6da}
+h1{font:normal 38px/1.1 Georgia;letter-spacing:-1.3px;margin:34px 0 22px}
+label{display:block;font-size:14px;margin-bottom:7px}
+button,input,select{font:inherit;color:inherit}
+.field{display:flex;background:white;border:1px solid #bcc6bf;border-radius:8px}
+.field input{flex:1;min-width:0;border:0;background:none;padding:13px;border-radius:8px}
+.field button{border:0;background:none;padding:0 14px;font-size:14px;text-decoration:underline;text-underline-offset:3px;cursor:pointer;border-radius:8px}
+select{background:white;border:1px solid #d6dbd6;border-radius:8px;padding:9px;cursor:pointer}
+#go{width:100%;min-height:50px;margin-top:14px;border:0;border-radius:8px;background:#234e42;color:white;cursor:pointer}
+#go:hover{background:#1a3d33}#go:disabled{opacity:.6}
+#error{color:#912828;font-size:14px;margin:10px 0 0}#error:empty{display:none}
+small{display:block;color:#586b63;font-size:13px;margin-top:18px}
+.user{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+:focus-visible{outline:3px solid #bc6200;outline-offset:2px}
+@media(max-height:620px){svg{display:none}h1{margin-top:0}}
+</style>
+<header><select id="lang" aria-label="Taal / Language"><option value="nl">NL</option><option value="en">EN</option></select></header>
+<main>
+<svg viewBox="0 0 320 180" aria-hidden="true"><g fill="#fffdf8" stroke="#d9d2c4"><path transform="rotate(-6 76 88)" d="M26 38h100v104H26z"/><path transform="rotate(5 228 64)" d="M168 22h122v86H168z"/><path transform="rotate(-3 200 130)" d="M150 92h96v72h-96z"/></g><path fill="#4f7d6d" transform="rotate(-6 76 88)" d="M33 45h86v80H33z"/><path fill="#e7c98f" transform="rotate(-6 76 88)" d="M33 98q24-30 43-8t43-16v51H33z"/><path fill="#a9c4c9" transform="rotate(5 228 64)" d="M175 29h108v62H175z"/><path fill="#234e42" transform="rotate(5 228 64)" d="M175 91l32-38 22 24 16-15 38 29z"/><path fill="#c77b58" transform="rotate(-3 200 130)" d="M157 99h82v52h-82z"/><circle fill="#f3e3c3" cx="199" cy="125" r="15"/><path fill="#8fb7a6" opacity=".85" transform="rotate(-9 76 36)" d="M54 29h42v13H54z"/><path fill="#e2a97f" opacity=".85" transform="rotate(8 232 20)" d="M212 13h42v13h-42z"/></svg>
+<h1>Frame TV Moments</h1>
+<form method="post" action="/login" id="form">
+<input class="user" name="username" value="frame" autocomplete="username" tabindex="-1" aria-hidden="true" readonly>
+<label for="password" data-en="Password">Wachtwoord</label>
+<div class="field"><input id="password" name="password" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" required maxlength="500" aria-describedby="error"><button type="button" id="reveal" aria-controls="password"></button></div>
+<p id="error" role="alert"></p>
+<button id="go" data-en="Sign in">Inloggen</button>
+<small data-en="You stay signed in on this device.">Je blijft op dit apparaat ingelogd.</small>
+</form></main>
+<script>
+const el=id=>document.getElementById(id)
+let lang=navigator.language.startsWith('nl')?'nl':'en'
+try{lang=localStorage.getItem('frame.language')||lang}catch{}
+const problems={wrong:['Dit wachtwoord klopt niet. Probeer het opnieuw.','That password is incorrect. Try again.'],
+ wait:['Te vaak geprobeerd. Wacht een minuut en probeer het opnieuw.','Too many attempts. Wait a minute and try again.']}
+const problem=problems[new URLSearchParams(location.search).get('error')]
+const labels=[...document.querySelectorAll('[data-en]')].map(node=>[node,node.textContent,node.dataset.en])
+function translate(){
+ const en=lang==='en'
+ document.documentElement.lang=el('lang').value=lang
+ document.title=(en?'Sign in':'Inloggen')+' · Frame TV Moments'
+ for(const [node,dutch,english] of labels)node.textContent=en?english:dutch
+ el('error').textContent=problem?problem[+en]:''
+ el('reveal').textContent=el('password').type==='password'?(en?'Show':'Toon'):(en?'Hide':'Verberg')
+}
+translate()
+el('lang').onchange=()=>{
+ lang=el('lang').value
+ try{localStorage.setItem('frame.language',lang)}catch{}
+ translate()
+}
+el('reveal').onclick=()=>{
+ el('password').type=el('password').type==='password'?'text':'password'
+ translate();el('password').focus()
+}
+el('form').onsubmit=()=>{el('password').type='password';el('go').disabled=true}
+addEventListener('pageshow',()=>{el('go').disabled=false})
+if(matchMedia('(hover:hover)').matches||problem)el('password').focus()
+if(isSecureContext&&'serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{})
+</script></html>
