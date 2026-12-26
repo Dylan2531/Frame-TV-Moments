@@ -594,6 +594,8 @@ async function albumAction(action,options,done){
  try{
   const r=signedIn(await fetch('/control',{method:'POST',headers:{'X-Frame':'1'},body:JSON.stringify({action,...options})}))
   if(!r.ok)throw Error(r.status===409?'busy':await r.text())
+  // Voor het verversen, zodat een volgende naam blijft staan. / Before refreshing, so a next name is kept.
+  if(action==='albumAdd')el('albumForm').reset()
   await update()
   el('albumResult').textContent=done
   el('albumResult').scrollIntoView({block:'nearest'})
@@ -620,11 +622,10 @@ el('albumForm').onsubmit=async e=>{
  e.preventDefault()
  const known=new Set(data.clouds.map(a=>a.id)),first=!picked.size
  if(!await albumAction('albumAdd',{name:el('albumName').value,link:el('link').value.trim()},''))return
- el('albumForm').reset()
  // Het eerste album staat meteen aangevinkt. / The first album is ticked right away.
  const added=data.clouds.find(a=>!known.has(a.id))
  if(first&&added){picked.add(added.id);cloudsUI();dirtyUI()}
- el('albumResult').textContent=first?(en?'Added and selected. Close this window and save to show it.':'Toegevoegd en aangevinkt. Sluit dit venster en sla op om het te tonen.')
+ el('albumResult').textContent=first&&added?(en?'Added and selected. Close this window and save to show it.':'Toegevoegd en aangevinkt. Sluit dit venster en sla op om het te tonen.')
   :(en?'Added. Tick the album in the settings to show it.':'Toegevoegd. Vink het album aan bij de instellingen om het te tonen.')
  el('albumResult').scrollIntoView({block:'nearest'})
 }
