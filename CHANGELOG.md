@@ -10,6 +10,11 @@
 ### Kant-en-klare image / Prebuilt image
 
 - GitHub bouwt bij elke wijziging op `main` een image voor de NAS. Met `compose.image.yaml` hoeft de NAS niets meer te bouwen. / GitHub builds an image for the NAS on every change to `main`. With `compose.image.yaml` the NAS no longer builds anything.
+### Inloggen en telefoon-app / Sign-in and phone app
+
+- Een eigen inlogpagina vervangt het browservenster. Je vult alleen het wachtwoord in en blijft 90 dagen ingelogd. Uitloggen staat onder de fotoreeks. / A sign-in page replaces the browser prompt. Enter only the password and stay signed in for 90 days. Sign out below the slideshow.
+- Zet de app op het beginscherm van je telefoon. [Android vereist HTTPS voor een volledige installatie](INSTALL.md#inloggen-en-op-je-telefoon-zetten). / Add the app to your phone's home screen. Full installation on Android requires HTTPS.
+- Scripts die HTTP Basic gebruikten, moeten nu aanmelden via `/login`. / Scripts that used HTTP Basic must now sign in through `/login`.
 
 ### Opgelost / Fixed
 

@@ -72,21 +72,51 @@ s.refresh()
 assert len(list(g.OUT.glob('*.jpg')))==2
 print('Beeld, rotatie en opslag OK / 4K, output rotation, caching and empty directory OK')
 import io,json
-s.auth=b'Basic abc'
+s.sessions.start('geheim-testwachtwoord')
+session=s.sessions.cookie(False).split(';')[0]
 class Socket:
     def __init__(self,body):
         self.body=io.BytesIO(body)
         self.out=io.BytesIO()
     def makefile(self,*args):return self.body
     def sendall(self,b):self.out.write(b)
-def request(path,auth=True,post=None):
+def request(path,auth=True,post=None,extra=''):
     raw=('GET' if post is None else 'POST')+' '+path+' HTTP/1.0\r\n'
-    if auth:raw+='Authorization: Basic abc\r\n'
+    if auth:raw+='Cookie: other=1; '+(session if auth is True else auth)+'\r\n'
+    raw+=extra
     if post is not None:raw+='X-Frame: 1\r\nContent-Length: '+str(len(post))+'\r\n'
     sock=Socket((raw+'\r\n'+(post or '')).encode())
     s.App(sock,('127.0.0.1',1),None)
     return sock.out.getvalue()
-assert b'401 Unauthorized' in request('/',False)
+assert b'303 See Other' in request('/',False) and b'Location: /login' in request('/',False)
+assert b'401 Unauthorized' in request('/state',False) and b'WWW-Authenticate' not in request('/state',False)
+page=request('/login',False)
+assert b'200 OK' in page and b'type="password"' in page and b'id="hero"' not in page
+manifest=json.loads(request('/app.webmanifest',False).split(b'\r\n\r\n',1)[1])
+assert manifest['display']=='standalone'
+for icon in manifest['icons']:
+    with Image.open(io.BytesIO(request(icon['src'],False).split(b'\r\n\r\n',1)[1])) as im:assert '%dx%d'%im.size==icon['sizes']
+assert b'text/javascript' in request('/sw.js',False)
+signin=lambda word,extra='':request('/login',False,'username=frame&password='+word,extra)
+answer=signin('geheim-testwachtwoord')
+assert b'Location: /\r\n' in answer and b'HttpOnly; SameSite=Lax\r\n' in answer
+fresh=answer.split(b'Set-Cookie: ')[1].split(b';')[0].decode()
+assert b'200 OK' in request('/state',fresh)
+assert b'; Secure' in signin('geheim-testwachtwoord','X-Forwarded-Proto: https\r\n')
+assert b'Max-Age=0' in request('/logout',post='x') and b'401 Unauthorized' in request('/logout',False,'x')
+expires=int(session.split('=')[1].split('.')[0])
+for wrong in (session[:-1]+('0' if session[-1]!='0' else '1'),session.replace(str(expires),str(expires+1)),'frame_session=','frame_session=9.é'):
+    assert b'401 Unauthorized' in request('/state',wrong)
+with patch.object(s.sessions.time,'time',return_value=expires+1):assert not s.sessions.valid(session)
+for n in range(5):assert b'error=wrong' in signin('onjuist%E9')
+assert b'error=wait' in signin('geheim-testwachtwoord') and b'200 OK' in request('/state')
+assert s.sessions.attempt('192.168.1.9','geheim-testwachtwoord')=='ok'
+s.sessions.failures.clear()
+s.sessions.start('ander-testwachtwoord')
+assert b'401 Unauthorized' in request('/state')
+s.sessions.start('geheim-testwachtwoord')
+assert b'200 OK' in request('/state')
+print('Aanmelden, afmelden en app-bestanden OK / Sign-in, sign-out and app files OK')
 assert b'Frame TV Moments' in request('/')
 assert b'200 OK' in request('/state')
 assert b'image/jpeg' in request('/frame-001.jpg')

@@ -1,4 +1,5 @@
 <!doctype html><html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Frame TV Moments</title>
+<link rel="manifest" href="/app.webmanifest"><link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/icon-192.png"><meta name="theme-color" content="#f7f6f1"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Frame TV">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f7f6f1;color:#213831;font:15px system-ui}header,section,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:12px}header{padding:21px 5%;border-bottom:1px solid #dedfd8}b{letter-spacing:-.7px;font-size:21px}b:before{content:'◫';font-size:26px;margin-right:10px}small,#info,#status,footer{font-size:13px;color:#586b63}main{display:grid;grid-template-columns:minmax(0,1fr) 326px;gap:5%;width:90%;max-width:1480px;margin:36px auto}article{min-width:0}h1,h2{font:normal clamp(32px,4vw,55px) Georgia;letter-spacing:-1.6px;margin:0 0 8px}h2{font-size:27px;letter-spacing:-.7px}button,input,select{font:inherit;color:inherit;accent-color:#265243}button,select,input[type=number]{background:white;border:1px solid #d6dbd6;border-radius:8px;padding:9px;cursor:pointer}button:hover{border-color:#23523f}nav button{font-size:21px;width:40px;padding:4px}figure{margin:26px 0 17px;background:#e6e5db;aspect-ratio:16/9;display:grid;place-items:center;box-shadow:0 15px 32px #4034221c;outline:6px solid #302c25;outline-offset:-1px;text-align:center}figure img{width:100%;display:block}figure p{padding:6%;line-height:1.6}.strip{display:flex;overflow:auto;gap:10px;padding:9px 3px}.strip button{padding:0;flex:none;overflow:hidden;border:0;border-radius:4px}.strip img{display:block;width:110px}.selected{outline:2px solid #295747;outline-offset:2px}aside{background:white;border:1px solid #e6e6de;padding:23px;border-radius:18px}label,.lbl{font-size:14px;display:block;margin:16px 0 7px}select{width:100%}input[type=number]{width:75px}input[type=checkbox]{vertical-align:middle;width:17px;height:17px;margin:0 6px 0 0}input[type=range]{width:100%}#counts label{margin:0}#counts input{position:absolute;opacity:0}#counts span{display:block;padding:9px 12px;border-radius:7px;cursor:pointer;background:#f3f4f1}#counts input:checked+span,#make{background:#234e42;color:white}#counts input:focus-visible+span{outline:2px solid orange}#make{width:100%;padding:14px;margin:20px 0 6px}#make:disabled{opacity:.5}footer{margin:22px 0;line-height:1.7}a{color:inherit}hr{border:0;border-top:1px solid #eee;margin:20px 0}#status{margin-top:14px} @media(max-width:850px){main{display:block;margin-top:24px}aside{margin:18px 0}header small{max-width:40%;text-align:right}}
 [hidden]{display:none!important}
@@ -131,7 +132,7 @@ dialog::backdrop{background:#12221f99}
 <label id="guestLimit" class="row" hidden>Maximaal aantal foto’s per collage<select id="guestMax" style="width:auto"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
 <div id="grid"></div><button id="startGuest">Selectie tonen</button> <output id="number"></output></dialog>
 </div>
-<footer>Elk kwartier zoeken we naar nieuwe foto’s.</footer></article>
+<footer class="row"><span>Elk kwartier zoeken we naar nieuwe foto’s.</span><button id="logout">Uitloggen</button></footer></article>
 <aside id="settings"><div class="row"><h2>Samenstelling</h2><a href="#slides" id="preview">Voorbeeld</a></div><form id="form"><fieldset id="fields" disabled style="margin:0;padding:0;border:0;min-width:0">
 <label for="source">Fotobron</label><select id="source" onchange="sourceUI()"><option value="nas">Map op de NAS</option><option value="icloud">Openbaar iCloud-album</option></select>
 <div id="local"><label for="album">Album op de NAS</label><select id="album"></select>
@@ -178,6 +179,7 @@ const english={
  "Foto’s voor visite":"Guest photos","Sluiten":"Close","Selectie tonen":"Show selection",
  "Kies maximaal 60 foto’s uit het opgeslagen album. De selectie vervangt de reeks tot je die hervat.":"Choose up to 60 photos from the saved album. The selection replaces the slideshow until you resume.",
  "Elk kwartier zoeken we naar nieuwe foto’s.":"We check for new photos every 15 minutes.",
+ "Uitloggen":"Sign out",
  "Vorige": "Previous",
  "Volgende": "Next",
  "Je fotoreeks": "Your slideshow",
@@ -229,6 +231,11 @@ let lang=navigator.language.startsWith('nl')?'nl':'en'
 try{lang=localStorage.getItem('frame.language')||lang}catch{}
 let en=lang==='en'
 const t=s=>en?(english[s]||s):s
+// Verlopen aanmelding: terug naar de inlogpagina. / Expired session: back to the sign-in page.
+function signedIn(r){
+ if(r.status===401)location.replace('/login')
+ return r
+}
 document.documentElement.lang=lang
 el('lang').value=lang
 const texts=[]
@@ -325,7 +332,7 @@ function bytes(n){
 async function loadDisk(){
  const rev=++diskRevision
  try{
-  const r=await fetch('/storage')
+  const r=signedIn(await fetch('/storage'))
   if(!r.ok)throw Error()
   const {options,sizes,total,free,protected:unmanaged}=await r.json()
   if(rev!==diskRevision||!el('disk').open)return
@@ -493,7 +500,7 @@ async function control(action,options={}){
  if(sending||data.busy)return
  sending=true;controls()
  try{
-  const r=await fetch('/control',{method:'POST',headers:{'X-Frame':'1'},body:JSON.stringify({action,...options})})
+  const r=signedIn(await fetch('/control',{method:'POST',headers:{'X-Frame':'1'},body:JSON.stringify({action,...options})}))
   if(!r.ok)throw Error(r.status)
   sending=false;await update()
  }catch(e){
@@ -514,7 +521,7 @@ el('picker').onclose=()=>{el('guestLink').value=''}
 el('cancel').onclick=()=>el('picker').close()
 el('pick').onclick=async()=>{
  try{
-  const r=await fetch('/photos'),photos=await r.json()
+  const r=signedIn(await fetch('/photos')),photos=await r.json()
   const source=el('guestSource'),link=el('guestLink')
   source.value=data.guestAll||!photos.length?'cloud':'pick'
   el('reuseGuest').hidden=!data.guestCloud
@@ -558,7 +565,7 @@ el('pick').onclick=async()=>{
 async function update(){
  const id=++revision
  try{
- let r=await fetch('/state');if(!r.ok)throw Error()
+ let r=signedIn(await fetch('/state'));if(!r.ok)throw Error()
  const result=await r.json();if(id!==revision)return;data=result
  const c=data.config
  let album=el('album'),selected=ready?album.value:c.album
@@ -603,7 +610,7 @@ el('form').onsubmit=async e=>{
  if(c.source==='icloud'){c.link=el('link').value.trim();c.album=''}
  else c.forget=el('forget').checked
  el('saveResult').textContent='';saving=true;el('fields').disabled=true;el('make').disabled=true;el('error').textContent=''
- try{const r=await fetch('/make',{method:'POST',headers:{'X-Frame':'1'},body:JSON.stringify(c)});if(!r.ok)throw Error(r.status);el('link').value='';el('forget').checked=false;el('saveResult').textContent=en?'Settings saved. Check the preview for progress.':'Opgeslagen. Bekijk de voortgang bij het voorbeeld.';if(matchMedia('(max-width:850px)').matches){el('slides').focus({preventScroll:true});el('slides').scrollIntoView()}}catch(e){el('error').textContent=e.message==='409'?t('De app is nog bezig. Probeer het zo opnieuw.'):t('Opslaan mislukt. Controleer de link of map en probeer opnieuw.')}
+ try{const r=signedIn(await fetch('/make',{method:'POST',headers:{'X-Frame':'1'},body:JSON.stringify(c)}));if(!r.ok)throw Error(r.status);el('link').value='';el('forget').checked=false;el('saveResult').textContent=en?'Settings saved. Check the preview for progress.':'Opgeslagen. Bekijk de voortgang bij het voorbeeld.';if(matchMedia('(max-width:850px)').matches){el('slides').focus({preventScroll:true});el('slides').scrollIntoView()}}catch(e){el('error').textContent=e.message==='409'?t('De app is nog bezig. Probeer het zo opnieuw.'):t('Opslaan mislukt. Controleer de link of map en probeer opnieuw.')}
  saving=false;el('fields').disabled=false;await update()
 }
 document.addEventListener('keydown',e=>{
@@ -611,5 +618,11 @@ document.addEventListener('keydown',e=>{
  if(e.key==='ArrowLeft')show(i-1)
  if(e.key==='ArrowRight')show(i+1)
 })
+el('logout').onclick=async()=>{
+ try{
+  if((await fetch('/logout',{method:'POST',headers:{'X-Frame':'1'}})).ok)location.replace('/login')
+ }catch{el('status').textContent=t('Geen verbinding met Frame TV Moments.')}
+}
+if(isSecureContext&&'serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{})
 update();setInterval(update,4000)
 </script></html>

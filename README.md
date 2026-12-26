@@ -36,7 +36,7 @@ Installeer [OrbStack](https://orbstack.dev/), open de app en wacht tot Docker ac
 bash Mac/Test.command
 ```
 
-Het script bouwt de app, maakt 24 testbeelden en controleert de aanmelding en voorvertoning. Na een geslaagde test opent [de lokale testomgeving](http://127.0.0.1:8789). Log in als **frame** met het testwachtwoord uit Terminal. Alles staat apart in `.test/`. Gebruik hier alleen testbeelden. De test heeft geen koppeling met je tv nodig.
+Het script bouwt de app, maakt 24 testbeelden en controleert de aanmelding en voorvertoning. Na een geslaagde test opent [de lokale testomgeving](http://127.0.0.1:8789). Log in met het testwachtwoord uit Terminal. Alles staat apart in `.test/`. Gebruik hier alleen testbeelden. De test heeft geen koppeling met je tv nodig.
 
 - Stoppen kan met `bash Mac/Test.command stop`. Je testinstellingen blijven bewaard.
 - Bekijk fouten met `bash Mac/Test.command logs`. Bij problemen met de Docker-socket controleer je eerst `docker --context orbstack info`.
@@ -63,7 +63,7 @@ Install and open [OrbStack](https://orbstack.dev/). Wait for Docker to start. Ex
 bash Mac/Test.command
 ```
 
-The script builds the app, creates 24 sample images and checks authentication and preview access. After a successful test it opens [the local test site](http://127.0.0.1:8789). Sign in as **frame** with the test password printed in Terminal. Files are isolated in `.test/`. Use sample images only. No TV connection is required.
+The script builds the app, creates 24 sample images and checks authentication and preview access. After a successful test it opens [the local test site](http://127.0.0.1:8789). Sign in with the test password printed in Terminal. Files are isolated in `.test/`. Use sample images only. No TV connection is required.
 
 - Stop with `bash Mac/Test.command stop`. Settings are preserved.
 - Check errors with `bash Mac/Test.command logs`. For socket errors, check `docker --context orbstack info` first.
@@ -81,6 +81,8 @@ The script builds the app, creates 24 sample images and checks authentication an
 | index.html, server.py | Beheer, planning en voorvertoningen | UI, scheduling and previews |
 | frame_tv.py, art_protocol.py | Eigen lokale Samsung-koppeling | Local Samsung client |
 | run_local.py, local_net.py, test_network.py | Netwerkisolatie en controles | Network isolation and tests |
+| login.html, sessions.py | Inlogpagina en aanmelding | Sign-in page and sessions |
+| app.webmanifest, sw.js, icon-*.png | Installeren op je telefoon | Phone installation |
 | storage.py | Opslagbudget en gecontroleerd opruimen | Storage budget and managed cleanup |
 | designs.py | Lay-outs voor de collages | Collage designs |
 | gallery.py, icloud.py | Selectie, collages en albumimport | Selection, rendering and album imports |
