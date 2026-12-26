@@ -194,10 +194,13 @@ def worker():
     next_check=next_tv=0
     while True:
         with lock:
-            status['busy']=True
-            job=pending.copy();pending.clear();trigger.clear()
+            job=pending.copy()
             if not job and time.monotonic()<next_check and tv.config:
                 job=dict(action='poll')
+            # De tv-controle blokkeert de knoppen niet. Een opdracht wacht op de controle.
+            # A background TV check never locks the controls. New jobs queue behind it.
+            status['busy']=job.get('action')!='poll'
+            pending.clear();trigger.clear()
         try:run_job(job)
         except storage.Full:
             status.update(result='full',message='Opslaglimiet bereikt. De vorige reeks blijft staan.')
@@ -219,6 +222,7 @@ def validate(d):
     require(set(d)==set(DEFAULT))
     require(d['style'] in COLORS and d['album'] in ['']+status['albums'])
     require(isinstance(d['counts'],list) and 1<=len(d['counts'])<=6 and all(type(i)==int and 1<=i<=6 for i in d['counts']))
+    require(d['layout'] in LAYOUTS)
     for k in ('fit','season','seasonal'):require(type(d[k])==bool)
     for k,m,M in [('gap',0,120),('amount',1,60),('hours',1,168)]:require(type(d[k])==int and m<=d[k]<=M)
 

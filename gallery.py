@@ -3,6 +3,7 @@ import os, json, time, random, hashlib, re, threading, math
 from datetime import datetime
 from pathlib import Path
 from PIL import Image, ImageOps
+import designs
 try:
     from pillow_heif import register_heif_opener
     register_heif_opener()
@@ -13,7 +14,8 @@ Image.MAX_IMAGE_PIXELS = 60000000
 ROOT=Path(os.getenv('ROOT','.'))
 SRC,OUT,DATA=[ROOT/x for x in ('photos','output','data')]
 for d in (SRC,OUT,DATA): d.mkdir(exist_ok=True)
-DEFAULT=dict(style='Linnen',counts=[6],gap=36,amount=16,hours=24,album='',season=False,fit=False,seasonal=True,source='nas')
+DEFAULT=dict(style='Linnen',counts=[6],gap=36,amount=16,hours=24,album='',season=False,fit=False,seasonal=True,source='nas',layout='Speels')
+LAYOUTS=(*designs.DESIGNS,'Strak','Afwisselend')
 COLORS={'Linnen':'#f2eee5','Galerie':'#191b1c','Wit':'#ffffff','Salie':'#d7ded1','Klei':'#dfbeaa','Mist':'#d7e2ea'}
 
 def save(path,obj):
@@ -50,13 +52,20 @@ def season_order(photos,ages,month):
         return rank,ages.get(p['id'],0),dist+random.random()*3
     return sorted(photos,key=score)
 
+# Mappen van de NAS of Windows, zonder eigen foto's. / NAS and Windows folders that hold no photos of your own.
+SYSTEM_FOLDERS={'#recycle','@recycle','@recycle_bin','$recycle.bin','recycle bin','recycler','.trash','#snapshot','@snapshot',
+                '@eadir','@tmp','@sharebin','@appstore','lost+found','system volume information'}
+
+def skipped(parts):
+    return any(s.startswith('.') for s in parts) or any(s.lower() in SYSTEM_FOLDERS for s in parts[:-1])
+
 def scan(album,root=SRC,cache_fits=None):
     cache=load(DATA/'cache-v2.json',{})
     found={}; new={}; bad=0; albums=set()
     for p in root.rglob('*'):
         if p.suffix.lower() not in ('.jpg','.jpeg','.png','.webp','.heic','.heif') or p.is_symlink() or not p.is_file():continue
         rel=p.relative_to(root)
-        if any(s.startswith('.') for s in rel.parts) or root.resolve() not in p.resolve().parents:continue
+        if skipped(rel.parts) or root.resolve() not in p.resolve().parents:continue
         if len(rel.parts)>1: albums.add(rel.parts[0])
         try:
             st=p.stat()
@@ -165,6 +174,14 @@ def choose(pool,hist,cfg,last):
     return list(zip(group,boxes)),dict(ids=ids,n=n,name=name)
 
 def paint(plan,color,cfg,width=3840):
+    layout=cfg['layout']
+    if layout=='Afwisselend':
+        # Gebruik elke lay-out een keer voordat er een terugkomt. / Use every design before repeating one.
+        bag=cfg.setdefault('_layouts',[])
+        if not bag:bag.extend(random.sample(list(designs.DESIGNS),len(designs.DESIGNS)))
+        layout=bag.pop()
+    if layout!='Strak':
+        return designs.paint(layout,[photo for photo,_ in plan],color,cfg['gap'],width)
     height=width*9//16
     gap=round(cfg['gap']*width/3840)
     canvas=Image.new('RGB',(width,height),color)

@@ -31,7 +31,33 @@ print('600 unieke beelden / 600 distinct images before reuse;',len(patterns),'la
 for n in range(1,7):
     for name,boxes in g.layouts(n):
         assert len(boxes)==n and abs(sum((r-x)*(b-y) for x,y,r,b in boxes)-1)<1e-6
-        g.paint(list(zip(pool,boxes)),'white',g.DEFAULT,320)
+        g.paint(list(zip(pool,boxes)),'white',dict(g.DEFAULT,layout='Strak'),320)
+import designs
+for seed in range(12):
+    rng=random.Random(seed)
+    ratios=[rng.choice([.4,.67,.75,1,1.33,1.5,1.78,2.6]) for _ in range(seed%6+1)]
+    placed=designs.arrange(ratios,rng)
+    boxes=[(x,y,*designs.bounds(area,ratio,angle)) for (x,y,area,angle),ratio in zip(placed,ratios)]
+    for i,(x,y,w,h) in enumerate(boxes):
+        assert w-.02<x<designs.WIDE-w+.02 and h-.02<y<1-h+.02
+        assert all(designs.overlap(boxes[i],b)<.12*4*min(w*h,b[2]*b[3]) for b in boxes[:i])
+odd=[]
+for i,size in enumerate([(40,100),(260,100),(75,100),(100,100),(150,100),(178,100)]):
+    path=g.DATA/f'odd-{i}.png';Image.new('RGB',size,(40*i,90,200)).save(path)
+    odd.append(dict(path=path,ratio=size[0]/size[1],id=str(i),date=''))
+for name in designs.DESIGNS:
+    for n in range(1,7):
+        for seed in range(3):
+            random.Random(seed).shuffle(odd)
+            with patch.object(designs,'load',wraps=designs.load) as loaded:
+                assert designs.paint(name,odd[:n],'#191b1c',36*seed,320,seed).size==(320,180)
+                assert {c.args[0]['id'] for c in loaded.call_args_list}=={p['id'] for p in odd[:n]}
+for p in odd:p['path'].unlink()
+mix=dict(g.DEFAULT,layout='Afwisselend')
+with patch.object(designs,'paint') as drawn:
+    for _ in designs.DESIGNS:g.paint([(pool[0],None)],'white',mix)
+    assert sorted(c.args[0] for c in drawn.call_args_list)==sorted(designs.DESIGNS)
+print(len(g.LAYOUTS),'lay-outs, elke foto zichtbaar / layouts, every photo used OK')
 s.cfg.update(amount=4)
 s.refresh()
 assert len(s.state['slides'])==4
@@ -286,3 +312,33 @@ foreign.write_bytes(original_bytes)
 assert disk.maintain(manual=True)>=6 and foreign.read_bytes()==original_bytes
 assert not temp.items[0][0].exists()
 print('Totaalbudget en herstel na afgebroken reeks OK')
+for folder in ('#recycle','@eaDir','Vakantie/@eaDir/IMG.jpg','#zomer'):
+    (g.SRC/folder).mkdir(parents=True,exist_ok=True)
+    Image.new('RGB',(50,40),(len(folder),200,9)).save(g.SRC/folder/'weg.jpg')
+found,albums,_=g.scan('')
+assert '#zomer' in albums and not {'#recycle','@eaDir','Vakantie'}&set(albums)
+assert {p['path'].parent.name for p in found if p['path'].name=='weg.jpg'}=={'#zomer'}
+print('Prullenbak en systeemmappen overgeslagen / Recycle bin and system folders skipped OK')
+# De tv-controle laat de bediening vrij en verliest geen opdracht. / A slow TV check keeps the controls available.
+import threading
+polling,release,finished=threading.Event(),threading.Event(),threading.Event()
+jobs=[]
+def slow(job):
+    jobs.append(job.get('action'))
+    if jobs[-1]=='poll':
+        polling.set();release.wait(10)
+    if jobs[-1]=='make':finished.set()
+    if jobs[-1]=='sync':
+        assert b'409 Conflict' in request('/control',post='{"action":"sync"}')
+s.pending.clear();s.trigger.clear();s.cfg=g.DEFAULT.copy()
+state_now=lambda:json.loads(request('/state').split(b'\r\n\r\n',1)[1])
+with patch.object(s.tv,'config',dict(host='192.168.1.55')),patch.object(s,'run_job',side_effect=slow),patch.object(s.trigger,'wait',side_effect=lambda t=None:threading.Event().wait(.01)):
+    threading.Thread(target=s.worker,daemon=True).start()
+    assert polling.wait(10) and not state_now()['busy']
+    s.state['guest']=[]
+    assert b'200 OK' in request('/make',post=json.dumps(g.DEFAULT))
+    assert state_now()['busy'] and 'make' not in jobs
+    assert b'409 Conflict' in request('/make',post=json.dumps(g.DEFAULT))
+    release.set()
+    assert finished.wait(10)
+print('Bediening tijdens tv-controle / Controls during TV check OK')

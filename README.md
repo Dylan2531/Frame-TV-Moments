@@ -82,6 +82,7 @@ The script builds the app, creates 24 sample images and checks authentication an
 | frame_tv.py, art_protocol.py | Eigen lokale Samsung-koppeling | Local Samsung client |
 | run_local.py, local_net.py, test_network.py | Netwerkisolatie en controles | Network isolation and tests |
 | storage.py | Opslagbudget en gecontroleerd opruimen | Storage budget and managed cleanup |
+| designs.py | Lay-outs voor de collages | Collage designs |
 | gallery.py, icloud.py | Selectie, collages en albumimport | Selection, rendering and album imports |
 | test_gallery.py, ui-test.cjs, .github/workflows/test.yml | Automatische controles | Automated checks |
 | package_nas.py | NAS-installatiepakket maken | Build the NAS archive |

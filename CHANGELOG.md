@@ -2,6 +2,16 @@
 
 ## 1.2 · develop
 
+### Nieuwe lay-outs / New layouts
+
+- Kies onder **Lay-out** uit Plakboek (standaard), Zwevend, Mozaïek, Vormen, Diagonaal, Blikvanger en Raster (de vorige stijl). Met Afwisselend krijgt elke collage een andere lay-out. Bij bijwerken maakt de app een nieuwe reeks in de plakboekstijl.
+- Choose Scrapbook (default), Floating, Mosaic, Shapes, Diagonal, Spotlight or Grid (the previous style) under **Layout**. Mix it up gives every slide a different layout. Updating generates a new scrapbook set.
+
+### Opgelost / Fixed
+
+- De app slaat prullenbak- en systeemmappen zoals `#recycle` en `@eaDir` over, ook in submappen. / Recycle bins and system folders such as `#recycle` and `@eaDir` are skipped, including nested ones.
+- De knoppen blijven bruikbaar tijdens de periodieke tv-controle. Een opdracht start zodra de controle klaar is. / Controls stay available during the periodic TV check. Commands run as soon as it finishes.
+
 ### Zelfstandige NAS-versie
 
 - De NAS maakt en synchroniseert collages zonder Mac-fotohulp of Home Assistant. De eigen Samsung-koppeling ondersteunt één tv, statuscontrole, wisseltijd en Wake-on-LAN via **Nu tonen op tv**.
