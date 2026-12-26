@@ -10,6 +10,7 @@
 ### Opgelost / Fixed
 
 - De app slaat prullenbak- en systeemmappen zoals `#recycle` en `@eaDir` over, ook in submappen. / Recycle bins and system folders such as `#recycle` and `@eaDir` are skipped, including nested ones.
+- De Docker-build werkt ook als de NAS uitgepakte bestanden alleen voor de eigenaar leesbaar maakt. / The Docker build also works when the NAS makes extracted files readable by their owner only.
 - De knoppen blijven bruikbaar tijdens de periodieke tv-controle. Een opdracht start zodra de controle klaar is. / Controls stay available during the periodic TV check. Commands run as soon as it finishes.
 
 ### Zelfstandige NAS-versie
