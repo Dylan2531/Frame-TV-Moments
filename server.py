@@ -1,8 +1,8 @@
 """Lokaal beheer en planning / Local administration and scheduling."""
 from gallery import *
-import icloud,storage
-import base64,hmac,io,tempfile
-from urllib.parse import urlsplit
+import icloud,sessions,storage
+import io,tempfile
+from urllib.parse import parse_qs,urlsplit
 import frame_tv
 tv=frame_tv.Television()
 catalog={}
@@ -226,23 +226,50 @@ def validate(d):
     for k in ('fit','season','seasonal'):require(type(d[k])==bool)
     for k,m,M in [('gap',0,120),('amount',1,60),('hours',1,168)]:require(type(d[k])==int and m<=d[k]<=M)
 
+# Zonder aanmelding bereikbaar, bevat geen eigen gegevens. / Served without sign-in, contains no private data.
+PUBLIC={
+    '/app.webmanifest':'application/manifest+json',
+    '/sw.js':'text/javascript; charset=utf-8',
+    '/icon-192.png':'image/png',
+    '/icon-512.png':'image/png',
+}
+
 class App(BaseHTTPRequestHandler):
     def log_message(self,*a):pass
-    def respond(self,body=b'',kind='text/plain',code=200):
+    def respond(self,body=b'',kind='text/plain',code=200,headers=()):
         self.send_response(code)
-        if code==401:self.send_header('WWW-Authenticate','Basic realm="Frame TV Moments"')
+        for name,value in headers:self.send_header(name,value)
         self.send_header('Content-Type',kind)
         self.send_header('Cache-Control','no-store')
-        self.send_header('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+        self.send_header('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
         self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
     def auth(self):
-        return hmac.compare_digest(self.headers.get('Authorization','').encode(),auth)
+        return sessions.valid(self.headers.get('Cookie',''))
+    def cookie(self,clear=False):
+        # Een HTTPS-proxy meldt zich via deze header. / Set by an HTTPS reverse proxy.
+        return 'Set-Cookie',sessions.cookie(self.headers.get('X-Forwarded-Proto')=='https',clear)
+    def go(self,path,*headers):
+        self.respond(code=303,headers=[('Location',path),*headers])
+    def login(self):
+        try:
+            size=int(self.headers['Content-Length'])
+            require(0<size<4096)
+            given=parse_qs(self.rfile.read(size).decode())['password'][0]
+        except Exception:return self.go('/login?error=wrong')
+        result=sessions.attempt(self.client_address[0],given)
+        if result=='ok':return self.go('/',self.cookie())
+        self.go('/login?error='+result)
     def do_GET(self):
         if self.path=='/health' and self.client_address[0]=='127.0.0.1' and worker_thread.is_alive():
             return self.respond(b'ok')
-        if not self.auth():return self.respond(code=401)
         path=urlsplit(self.path).path
-        if path=='/':return self.respond(Path('index.html').read_bytes(),'text/html; charset=utf-8')
+        if path in PUBLIC:return self.respond(Path(path[1:]).read_bytes(),PUBLIC[path])
+        if path=='/login':
+            if self.auth():return self.go('/')
+            return self.respond(Path('login.html').read_bytes(),'text/html; charset=utf-8')
+        if not self.auth():return self.go('/login') if path=='/' else self.respond(code=401)
+        # Elk bezoek verlengt de aanmelding. / Every visit renews the sign-in.
+        if path=='/':return self.respond(Path('index.html').read_bytes(),'text/html; charset=utf-8',headers=[self.cookie()])
         if path=='/storage':return self.respond(json.dumps(storage.report()).encode(),'application/json')
         if path=='/photos':
             return self.respond(json.dumps([[k,p['name'] if 'kind' in p else p['path'].name] for k,p in catalog.items()]).encode(),'application/json')
@@ -270,7 +297,10 @@ class App(BaseHTTPRequestHandler):
         self.respond(code=404)
     def do_POST(self):
         global cfg
+        if self.path=='/login':return self.login()
         if not self.auth():return self.respond(code=401)
+        if self.path=='/logout' and self.headers.get('X-Frame')=='1':
+            return self.respond(b'ok',headers=[self.cookie(clear=True)])
         if self.path not in ('/make','/control') or self.headers.get('X-Frame')!='1':return self.respond(code=403)
         with lock:
             if status['busy'] or trigger.is_set():return self.respond(code=409)
@@ -327,7 +357,7 @@ class App(BaseHTTPRequestHandler):
             save(DATA/'settings.json',d);cfg=d;pending.update(action='make');status.update(result='');trigger.set()
         self.respond(b'ok')
 def main(listener):
-    global auth,worker_thread
+    global worker_thread
     from socketserver import BaseServer
     class LocalHTTP(ThreadingHTTPServer):
         def __init__(self):
@@ -345,9 +375,9 @@ def main(listener):
 
     password=os.getenv('FRAME_PASSWORD','')
     if len(password)<14 or not password.isascii():raise SystemExit('Kies minstens 14 ASCII-tekens voor FRAME_PASSWORD / Use at least 14 ASCII characters for FRAME_PASSWORD.')
-    auth=b'Basic '+base64.b64encode(('frame:'+password).encode())
     for folder in (DATA,OUT):
         with tempfile.TemporaryFile(dir=folder):pass
+    sessions.start(password)
     if not os.access(SRC,os.R_OK|os.X_OK):
         raise SystemExit('Geen leestoegang tot photos / Cannot read photos')
     worker_thread=threading.Thread(target=worker,daemon=True)
