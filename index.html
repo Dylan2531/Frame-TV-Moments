@@ -44,7 +44,6 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 384px;gap:44px;width:90%;m
 main:focus{outline:0}
 article{min-width:0;display:flex;flex-direction:column;gap:16px}
 #info{color:var(--soft);font-size:14px;margin-top:5px}
-#info span:not(:empty):before{content:', '}
 figure{margin:0;box-sizing:content-box;aspect-ratio:16/9;display:grid;place-items:center;overflow:hidden;background:#e6e5db;border:6px solid #302c25;box-shadow:0 12px 28px #4034221c;text-align:center}
 figure img{width:100%;display:block}
 .empty{padding:6%;max-width:460px}
@@ -154,7 +153,8 @@ progress::-webkit-progress-value{background:#286149}
 progress::-moz-progress-bar{background:#286149}
 
 @media(max-width:960px){
- #jump,#preview{display:inline}
+ #jump,#preview{display:block;padding:11px 0}
+ input[type=range]{min-height:44px}
  main{display:flex;flex-direction:column;align-items:stretch;gap:16px;margin:20px auto}
  article{display:contents}
  aside{position:static;max-height:none;overflow:visible;scroll-margin-top:12px;padding:18px 18px 0}
@@ -408,7 +408,11 @@ const english={
  "Ongedaan maken":"Undo",
  "Nog niet opgeslagen":"Not saved yet",
  "Vervangt de huidige reeks.":"Replaces the current slideshow.",
- "Een gekozen foto ontbreekt. Kies opnieuw of hervat de normale reeks.":"A selected photo is missing. Choose again or resume the normal slideshow."
+ "Een gekozen foto ontbreekt. Kies opnieuw of hervat de normale reeks.":"A selected photo is missing. Choose again or resume the normal slideshow.",
+ "Ontkoppeld.":"Unpaired.",
+ "Geen nieuwe foto’s gevonden.":"No new photos found.",
+ "Er viel niets op te ruimen.":"There was nothing to clean up.",
+ "Deze link werkt niet. Kopieer de openbare link van je gedeelde iCloud-album.":"This link does not work. Copy the public link of your shared iCloud album."
 }
 let lang=navigator.language.startsWith('nl')?'nl':'en'
 try{lang=localStorage.getItem('frame.language')||lang}catch{}
@@ -609,6 +613,9 @@ el('clearDisk').onclick=()=>{
 }
 
 let sending=false
+// Meldingen horen bij een actie op deze pagina en blijven staan tot de volgende.
+// Messages belong to an action on this page and stay until the next one.
+let lastAction='',stampBefore=0,failure='',tvTouched=false,tvFailure=''
 const tvText={
  paired:['Gekoppeld.','Paired.'],tested:['Verbinding geslaagd.','Connection successful.'],
  saved:['Tv-instellingen opgeslagen.','TV settings saved.'],
@@ -628,7 +635,7 @@ function renderTV(busy){
  el('tvSummary').hidden=!data.connected;el('tvIntro').hidden=data.connected
  const msg=v.progress?(en?'Uploading ':'Uploaden ')+v.progress:tvText[v.notice]?.[en?1:0]||''
  el('tvNotice').textContent=data.connected?msg:''
- el('tvResult').textContent=busy?(en?'Working…':'Bezig…'):msg
+ el('tvResult').textContent=!tvTouched?'':busy?(en?'Working…':'Bezig…'):tvFailure||(lastAction==='disconnect'&&!data.connected?t('Ontkoppeld.'):msg)
  el('pairedActions').hidden=!data.connected
  pairLabel()
  for(const id of ['testTV','findTV','pairTV','repairTV','disconnectTV'])el(id).disabled=busy
@@ -644,7 +651,7 @@ function renderTV(busy){
 // Same address: save preferences only. New address: pair again.
 const sameTV=()=>data.connected&&el('tvHost').value.trim()===data.television.host
 function pairLabel(){el('pairTV').textContent=sameTV()?t('Opslaan'):data.connected?t('Opnieuw koppelen'):t('Televisie koppelen')}
-el('tvHost').oninput=pairLabel
+el('tvHost').oninput=()=>{tvFailure='';el('tvResult').textContent='';pairLabel()}
 el('manageTV').onclick=()=>{
  const v=data.television
  el('tvName').value=v.name||'The Frame'
@@ -654,6 +661,8 @@ el('manageTV').onclick=()=>{
  el('tvShuffle').checked=v.shuffle||false
  el('tvMore').open=!!data.connected
  pairLabel()
+ tvTouched=false;tvFailure=''
+ renderTV(data.busy||sending)
  el('television').showModal()
 }
 el('closeTV').onclick=()=>el('television').close()
@@ -686,7 +695,7 @@ function controls(){
   if(!busy&&!sending){
    if(diskPending){
     const ok=data.result===diskPending
-    el('diskResult').textContent=ok?((diskPending==='storage'?(en?'Saved. ':'Opgeslagen. '):'')+bytes(data.removed)+(en?' freed.':' vrijgemaakt.')):(en?'Action failed.':'Actie mislukt.')
+    el('diskResult').textContent=ok?((diskPending==='storage'?(en?'Saved. ':'Opgeslagen. '):'')+(data.removed?bytes(data.removed)+(en?' freed.':' vrijgemaakt.'):diskPending==='storage'?'':t('Er viel niets op te ruimen.'))):(en?'Action failed.':'Actie mislukt.')
     diskPending=''
    }
    loadDisk()
@@ -721,10 +730,11 @@ function controls(){
  el('apply').disabled=busy||data.mode!=='art'||!el('duration').value
  const results=en?{full:'Storage limit reached. Check Storage.',local:'Your slideshow is up to date.'}:
  {full:'Opslaglimiet bereikt. Controleer Opslagbeheer.',local:'Je reeks is bijgewerkt.'}
- el('feedback').textContent=busy?'':results[data.result]||''
+ el('feedback').textContent=busy?'':failure||(!lastAction?'':lastAction==='sync'&&data.result==='local'&&data.stamp===stampBefore?t('Geen nieuwe foto’s gevonden.'):results[data.result]||'')
 }
 async function control(action,options={}){
  if(sending||data.busy)return false
+ lastAction=action;stampBefore=data.stamp;failure=tvFailure='';tvTouched=el('television').open
  sending=true;controls()
  try{
   const r=signedIn(await fetch('/control',{method:'POST',headers:{'X-Frame':'1'},body:JSON.stringify({action,...options})}))
@@ -734,10 +744,11 @@ async function control(action,options={}){
  }catch(e){
   if(diskPending){diskPending='';el('diskResult').textContent=en?'Action failed.':'Actie mislukt.'}
   sending=false;controls()
-  if(e.message==='409'){el(el('television').open?'tvResult':el('disk').open?'diskResult':el('picker').open?'pickResult':'feedback').textContent=t('De app is nog bezig. Probeer het zo opnieuw.');return}
-  if(el('television').open){el('tvResult').textContent=en?'Check the IP and MAC address.':'Controleer het IP- en MAC-adres.';return}
-  if(el('picker').open){el('pickResult').textContent=options.link?(en?'This link does not work. Copy the public link of your shared iCloud album.':'Deze link werkt niet. Kopieer de openbare link van je gedeelde iCloud-album.'):(en?'Request failed. Try again.':'Opdracht mislukt. Probeer opnieuw.');return}
-  el('feedback').textContent=en?'Request failed. Try again.':'Opdracht mislukt. Probeer opnieuw.'
+  const wait=e.message==='409'&&t('De app is nog bezig. Probeer het zo opnieuw.')
+  if(el('television').open){tvFailure=wait||(en?'This is not a local IP address, or the MAC address is incorrect.':'Dit is geen lokaal IP-adres, of het MAC-adres klopt niet.');controls();return}
+  if(wait){if(el('disk').open)el('diskResult').textContent=wait;else if(el('picker').open)el('pickResult').textContent=wait;else{failure=wait;controls()}return}
+  if(el('picker').open){el('pickResult').textContent=options.link?t('Deze link werkt niet. Kopieer de openbare link van je gedeelde iCloud-album.'):(en?'Request failed. Try again.':'Opdracht mislukt. Probeer opnieuw.');return}
+  failure=en?'Request failed. Try again.':'Opdracht mislukt. Probeer opnieuw.';controls()
  }
 }
 el('showNow').onclick=()=>control('show')
@@ -816,10 +827,9 @@ async function update(){
  el('cloudStatus').textContent=message(data.cloud||'')
  el('make').disabled=data.busy||saving
  dirtyUI()
- el('info').textContent=''
- const made=document.createElement('span')
- made.textContent=data.stamp>0&&data.slides.length?(en?'made on ':'gemaakt op ')+moment(data.stamp):''
- el('info').append(data.total+(en?' photos':' foto’s')+(data.slides.length?(en?' in ':' in ')+data.slides.length+' collages':''),made)
+ const used=data.used||data.total,some=data.slides.length&&used<data.total&&!data.guest?.length
+ el('info').textContent=(some?used+(en?' of ':' van ')+data.total:data.slides.length?used:data.total)+(en?' photos':' foto’s')
+  +(data.slides.length?' in '+data.slides.length+(data.slides.length===1?' collage':' collages')+(data.stamp>0?(en?', made on ':', gemaakt op ')+moment(data.stamp):''):'')
  const skipped=data.bad?(en?data.bad+' unreadable files were skipped.':data.bad+' onleesbare bestanden zijn overgeslagen.'):''
  setStatus(message(data.message||'')||(data.busy?(en?'Working…':'Bezig…'):skipped),data.busy)
  const matched=data.config.seasonal&&data.used&&!data.guest?.length
@@ -827,7 +837,7 @@ async function update(){
  if(!data.slides.length)showEmpty()
  controls()
  if(stamp!==data.stamp){
- stamp=data.stamp;el('strip').replaceChildren()
+ stamp=data.stamp;if(el('saveResult').textContent)el('saveResult').textContent=en?'Your new slideshow is ready.':'Je nieuwe reeks staat klaar.';el('strip').replaceChildren()
  data.slides.forEach((s,j)=>{let b=document.createElement('button'),img=new Image();img.src='/'+s.file+'?v='+stamp;img.alt='Collage '+(j+1);b.append(img);b.onclick=()=>show(j);el('strip').append(b)})
  show(0)
  }
@@ -873,12 +883,13 @@ el('form').onsubmit=async e=>{
  else c.forget=el('forget').checked
  el('saveResult').textContent='';saving=true;el('fields').disabled=true;el('make').disabled=true;el('error').textContent=''
  try{
+  lastAction='make';failure=''
   const r=signedIn(await fetch('/make',{method:'POST',headers:{'X-Frame':'1'},body:JSON.stringify(c)}))
   if(!r.ok)throw Error(r.status)
   el('link').value='';el('forget').checked=false
   el('saveResult').textContent=en?'Saved. Your new slideshow is being made.':'Opgeslagen. Je nieuwe reeks wordt gemaakt.'
   if(matchMedia('(max-width:960px)').matches){el('slides').focus({preventScroll:true});el('slides').scrollIntoView()}
- }catch(e){el('error').textContent=e.message==='409'?t('De app is nog bezig. Probeer het zo opnieuw.'):t('Opslaan mislukt. Controleer de link of map en probeer opnieuw.')}
+ }catch(e){el('error').textContent=e.message==='409'?t('De app is nog bezig. Probeer het zo opnieuw.'):c.link?t('Deze link werkt niet. Kopieer de openbare link van je gedeelde iCloud-album.'):t('Opslaan mislukt. Controleer de link of map en probeer opnieuw.')}
  saving=false;el('fields').disabled=false;await update()
 }
 // Vegen over het voorbeeld / Swipe the preview
@@ -893,6 +904,12 @@ document.addEventListener('keydown',e=>{
  if(el('television').open||el('disk').open||el('picker').open||e.target.closest('input,select,textarea')||!data?.slides.length)return
  if(e.key==='ArrowLeft')show(i-1)
  if(e.key==='ArrowRight')show(i+1)
+})
+// Klik naast het venster sluit het, behalve bij een fotoselectie.
+// Clicking outside closes a dialog, except while selecting photos.
+for(const box of [el('television'),el('disk')])box.addEventListener('pointerdown',e=>{
+ const area=box.getBoundingClientRect()
+ if(e.target===box&&(e.clientX<area.left||e.clientX>area.right||e.clientY<area.top||e.clientY>area.bottom))box.close()
 })
 el('logout').onclick=async()=>{
  try{
