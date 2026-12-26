@@ -10,6 +10,15 @@
 ### Kant-en-klare image / Prebuilt image
 
 - GitHub bouwt bij elke wijziging op `main` een image voor de NAS. Met `compose.image.yaml` hoeft de NAS niets meer te bouwen. / GitHub builds an image for the NAS on every change to `main`. With `compose.image.yaml` the NAS no longer builds anything.
+
+### Rustigere bediening / Calmer interface
+
+- De opslagknop blijft in beeld, meldt niet-opgeslagen wijzigingen en laat je ze ongedaan maken. / The save button stays in view, flags unsaved changes and lets you undo them.
+- Televisie koppelen staat voorop zolang er geen tv is. Daarna toont hetzelfde blok de status, de bediening en de wisseltijd. / Pairing comes first until a TV is linked. The same card then shows status, controls and interval.
+- Instellingen zijn gegroepeerd in Foto's, Collage en Reeks. Achtergronden kies je op kleur. / Settings are grouped into Photos, Collage and Slideshow. Pick backgrounds by colour.
+- Fouten, voortgang en een lege reeks hebben elk een eigen uitleg. Een foute visitelink blijft staan zodat je hem kunt verbeteren. / Errors, progress and an empty slideshow are explained separately. An invalid guest link stays in place so you can fix it.
+- Op de telefoon kun je door het voorbeeld vegen. / Swipe through the preview on your phone.
+
 ### Inloggen en telefoon-app / Sign-in and phone app
 
 - Een eigen inlogpagina vervangt het browservenster. Je vult alleen het wachtwoord in en blijft 90 dagen ingelogd. Uitloggen staat onder de fotoreeks. / A sign-in page replaces the browser prompt. Enter only the password and stay signed in for 90 days. Sign out below the slideshow.

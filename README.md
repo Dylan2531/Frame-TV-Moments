@@ -14,9 +14,9 @@ Maak 4K-collages voor Samsung The Frame met foto's van je NAS of een gedeeld iCl
 | Volledige app testen | [OrbStack-test](TESTING.md#nederlands) | Mac met OrbStack, 24 meegeleverde testbeelden |
 | Alleen collages proberen | [Offline demo](TESTING.md#offline-testen--offline-testing) | Een browser en het uitgepakte HTML-bestand |
 
-Je kunt de app zonder Mac of Home Assistant op je NAS draaien. **Nu synchroniseren** controleert de bron direct en werkt een gekoppelde tv alleen bij in Art Mode. Alleen **Nu tonen op tv** mag de tv wekken of het kijken onderbreken. [Lees hoe je de tv koppelt](INSTALL.md#2-samsung-the-frame-rechtstreeks-koppelen).
+Je kunt de app zonder Mac of Home Assistant op je NAS draaien. **Nu synchroniseren** (zonder tv: **Nieuwe foto's zoeken**) controleert de bron direct en werkt een gekoppelde tv alleen bij in Art Mode. Alleen **Nu tonen op tv** mag de tv wekken of het kijken onderbreken. [Lees hoe je de tv koppelt](INSTALL.md#2-samsung-the-frame-rechtstreeks-koppelen).
 
-Met **Visite** kies je maximaal 60 foto's of een tijdelijk iCloud-album. Toon losse beelden of laat de app het aantal foto's per collage variëren tot het gekozen maximum. **Normale reeks hervatten** gebruikt weer je eigen instellingen.
+Met **Foto's voor visite** kies je maximaal 60 foto's of een tijdelijk iCloud-album. Toon losse beelden of laat de app het aantal foto's per collage variëren tot het gekozen maximum. **Normale reeks hervatten** gebruikt weer je eigen instellingen.
 
 ### Lokaal netwerk
 
