@@ -16,6 +16,10 @@ with tempfile.TemporaryDirectory() as work:
                 for p in photos]
     layouts = {n:[boxes for _,boxes in g.layouts(n)] for n in range(1,7)}
 page = Path('index.html').read_text()
+# De losse demo heeft geen inlog of installatie. / The standalone demo has no sign-in or installation.
+for part in (r'<link rel="manifest".*?\n', r"el\('logout'\).*?\n}\n", r'if\(isSecureContext.*?\n'):
+    page, found = re.subn(part, '', page, flags=re.S)
+    assert found==1
 page = page.replace('<title>',"""<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'"><title>TEST · """)
 page = page.replace('</header>', '''</header>
 <div id="demoBar"><strong>TEST · OFFLINE</strong><div>
@@ -27,7 +31,7 @@ page = page.replace('</header>', '''</header>
 #demoBar button{font-size:14px;padding:10px}
 #files{width:100%;margin-bottom:10px}#source,#hours{display:none}
 </style>''')
-page = re.sub('<footer>.*?</footer>', '''<footer>Lokale test met voorbeeldbeelden. Je foto’s blijven in deze pagina. Geen verbinding met NAS, iCloud of tv.</footer>''',page)
+page = re.sub('<footer.*?</footer>', '''<footer>Lokale test met voorbeeldbeelden. Je foto’s blijven in deze pagina. Geen verbinding met NAS, iCloud of tv.</footer>''',page)
 page = re.sub('<label for="source">.*?</select>', '''<select id="source" hidden><option value="nas">Test</option></select>
 <label for="files">Eigen foto’s testen</label>
 <input id="files" type="file" multiple accept="image/jpeg,image/png,image/webp">

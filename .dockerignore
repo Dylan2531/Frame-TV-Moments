@@ -4,6 +4,12 @@
 !designs.py
 !server.py
 !index.html
+!sessions.py
+!login.html
+!app.webmanifest
+!sw.js
+!icon-192.png
+!icon-512.png
 !icloud.py
 !test_gallery.py
 !storage.py
