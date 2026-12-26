@@ -258,7 +258,7 @@ progress::-moz-progress-bar{background:#286149}
 <div id="grid"></div>
 <div class="dock"><p id="pickResult" class="danger" role="alert"></p><div class="row"><small id="number"></small><button id="startGuest" class="primary">Selectie tonen</button></div></div></dialog>
 </div>
-<footer><span>Elk kwartier zoeken we naar nieuwe foto’s.</span><div class="actions"><button id="openDisk" class="quiet">Opslagbeheer</button><button id="logout" class="quiet">Uitloggen</button></div></footer></article>
+<footer><span>Elk kwartier zoeken we naar nieuwe foto’s.</span><div class="actions"><button id="openDisk" class="quiet">Opslagbeheer</button><button id="install" class="quiet" hidden>App installeren</button><button id="logout" class="quiet">Uitloggen</button></div></footer></article>
 <aside id="settings"><div class="row"><h2>Samenstelling</h2><a href="#slides" id="preview">Voorbeeld</a></div>
 <p id="locked" class="note" hidden>Tijdens de visitestand kun je dit niet wijzigen. Hervat eerst je normale reeks.</p>
 <form id="form"><fieldset id="fields" disabled>
@@ -324,7 +324,7 @@ const english={
  "Sluiten":"Close",
  "Selectie tonen":"Show selection",
  "Elk kwartier zoeken we naar nieuwe foto’s.":"We check for new photos every 15 minutes.",
- "Uitloggen":"Sign out",
+ "Uitloggen":"Sign out","App installeren":"Install app",
  "Vorige":"Previous",
  "Volgende":"Next",
  "Je fotoreeks":"Your slideshow",
@@ -899,6 +899,18 @@ el('logout').onclick=async()=>{
   if((await fetch('/logout',{method:'POST',headers:{'X-Frame':'1'}})).ok)location.replace('/login')
  }catch{setStatus(t('Geen verbinding met Frame TV Moments.'))}
 }
+// Android en desktop melden via HTTPS dat installeren kan. / Android and desktop offer installation over HTTPS.
+let installer
+addEventListener('beforeinstallprompt',e=>{
+ e.preventDefault()
+ installer=e
+ el('install').hidden=false
+})
+el('install').onclick=()=>{
+ el('install').hidden=true
+ installer.prompt()
+}
+addEventListener('appinstalled',()=>{el('install').hidden=true})
 if(isSecureContext&&'serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{})
 update();setInterval(update,4000)
 </script></html>

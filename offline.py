@@ -17,7 +17,7 @@ with tempfile.TemporaryDirectory() as work:
     layouts = {n:[boxes for _,boxes in g.layouts(n)] for n in range(1,7)}
 page = Path('index.html').read_text()
 # De losse demo heeft geen inlog of installatie. / The standalone demo has no sign-in or installation.
-for part in (r'<link rel="manifest".*?\n', r"el\('logout'\).*?\n}\n", r'if\(isSecureContext.*?\n'):
+for part in (r'<link rel="manifest".*?\n', r"el\('logout'\).*?\n(?=if\(isSecureContext)", r'if\(isSecureContext.*?\n'):
     page, found = re.subn(part, '', page, flags=re.S)
     assert found==1
 page = page.replace('<title>',"""<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'"><title>TEST · """)

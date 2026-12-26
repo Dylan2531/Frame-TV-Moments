@@ -65,7 +65,19 @@ Je blijft 90 dagen ingelogd en elk bezoek verlengt dat. **Uitloggen** staat onde
 | iPhone | Safari → Deel → **Zet op beginscherm** → laat **Open als webapp** aan | Opent als app, zonder adresbalk |
 | Android | Chrome → menu → **Toevoegen aan startscherm** | Meestal een snelkoppeling die in Chrome opent. Installeren als app vereist HTTPS. |
 
-Je telefoon moet de NAS kunnen bereiken, dus gebruik de wifi thuis. Voor HTTPS zet je een reverse proxy met een geldig certificaat voor de app. Laat die de header `X-Forwarded-Proto: https` meesturen, dan verstuurt de browser de aanmeldcookie alleen versleuteld. Via HTTPS toont de app ook uitleg als de NAS onbereikbaar is. De telefoon bewaart geen foto's voor offline gebruik.
+Je telefoon moet de NAS kunnen bereiken, dus gebruik de wifi thuis. Via HTTPS toont de app ook uitleg als de NAS onbereikbaar is. De telefoon bewaart geen foto's voor offline gebruik.
+
+### HTTPS voor Android
+
+De extra container uit `compose.https.yaml` geeft de app via [Tailscale](https://tailscale.com/docs/features/tailscale-serve) een eigen HTTPS-adres. Dat adres werkt alleen op apparaten in je eigen Tailscale-netwerk, ook buitenshuis. Elke telefoon heeft de Tailscale-app nodig. De naam `frame-tv` met je tailnetnaam komt in openbare certificaatlijsten te staan, de app zelf blijft afgeschermd.
+
+1. Zet in de [Tailscale-console onder DNS](https://login.tailscale.com/admin/dns) **MagicDNS** en **HTTPS Certificates** aan.
+2. Voeg de service `tailscale` uit `compose.https.yaml` toe aan je project, of start met `docker compose -f compose.yaml -f compose.https.yaml up -d`. De map `tailscale` staat naast `compose.yaml`.
+3. Open het logboek van de container `tailscale` en volg de link `https://login.tailscale.com/…` om hem aan te melden.
+4. Zet bij [Machines](https://login.tailscale.com/admin/machines) voor `frame-tv` **Disable key expiry** aan, anders moet je de container later opnieuw aanmelden.
+5. Open op Android met Tailscale aan `https://frame-tv.JOUW-TAILNET.ts.net` in Chrome, log in en kies onderaan **App installeren** of in het menu **App installeren**. De eerste keer kan laden even duren door het certificaat.
+
+Bewaar `tailscale/state` bij updates en deel die map niet. Een andere HTTPS-proxy met geldig certificaat werkt ook. Laat die `X-Forwarded-Proto: https` meesturen, dan verstuurt de browser de aanmeldcookie alleen versleuteld.
 
 ## Opslagbeheer
 
@@ -164,7 +176,9 @@ docker compose logs --tail 50
 
 You stay signed in for 90 days, renewed on every visit. **Sign out** below the slideshow applies to that device only. Change `FRAME_PASSWORD` and recreate the container to sign out every device. Five wrong attempts pause sign-in for a minute.
 
-On iPhone use Safari → Share → **Add to Home Screen** and keep **Open as Web App** on. This works over `http://NAS-IP:8787`. On Android use Chrome → menu → **Add to Home screen**. Over HTTP this is usually a shortcut that opens in Chrome. Installing it as an app requires HTTPS through a reverse proxy with a valid certificate that sends `X-Forwarded-Proto: https`. The phone must be able to reach the NAS. No photos are stored for offline use.
+On iPhone use Safari → Share → **Add to Home Screen** and keep **Open as Web App** on. This works over `http://NAS-IP:8787`. On Android use Chrome → menu → **Add to Home screen**. Over HTTP this is usually a shortcut that opens in Chrome. Installing it as an app requires HTTPS. The phone must be able to reach the NAS. No photos are stored for offline use.
+
+For HTTPS add the `tailscale` service from `compose.https.yaml` and keep the `tailscale` folder next to `compose.yaml`. Enable MagicDNS and HTTPS Certificates in the [Tailscale DNS settings](https://login.tailscale.com/admin/dns). Follow the sign-in link in the container log and disable key expiry for `frame-tv` under [Machines](https://login.tailscale.com/admin/machines). Open `https://frame-tv.YOUR-TAILNET.ts.net` in Chrome on a phone running Tailscale, sign in and choose **Install app** in the footer or menu. The address works only inside your tailnet, but its name appears in public certificate logs. Keep `tailscale/state` private and preserve it during updates. Any other HTTPS proxy works if it has a valid certificate and sends `X-Forwarded-Proto: https`.
 
 ### Storage
 

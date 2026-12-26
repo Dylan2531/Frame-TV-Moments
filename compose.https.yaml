@@ -1,0 +1,20 @@
+# HTTPS via Tailscale, nodig om de app op Android te installeren. Zie INSTALL.md.
+# HTTPS through Tailscale, needed to install the app on Android. See INSTALL.md.
+# docker compose -f compose.yaml -f compose.https.yaml up -d
+services:
+  tailscale:
+    image: tailscale/tailscale:stable
+    restart: unless-stopped
+    environment:
+      TS_HOSTNAME: frame-tv
+      # Een uur om de aanmeldlink te openen. / One hour to open the sign-in link.
+      TS_BOOT_TIMEOUT: 1h
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /config/serve.json
+      TS_USERSPACE: "true"
+      TS_AUTH_ONCE: "true"
+    volumes:
+      - ./tailscale/config:/config:ro
+      - ./tailscale/state:/var/lib/tailscale
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
