@@ -194,10 +194,13 @@ def worker():
     next_check=next_tv=0
     while True:
         with lock:
-            status['busy']=True
-            job=pending.copy();pending.clear();trigger.clear()
+            job=pending.copy()
             if not job and time.monotonic()<next_check and tv.config:
                 job=dict(action='poll')
+            # De tv-controle blokkeert de knoppen niet. Een opdracht wacht op de controle.
+            # A background TV check never locks the controls. New jobs queue behind it.
+            status['busy']=job.get('action')!='poll'
+            pending.clear();trigger.clear()
         try:run_job(job)
         except storage.Full:
             status.update(result='full',message='Opslaglimiet bereikt. De vorige reeks blijft staan.')

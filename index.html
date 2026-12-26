@@ -220,6 +220,7 @@ const english={
  "Geen verbinding met Frame TV Moments.": "Cannot reach Frame TV Moments.",
  "Kies minstens één aantal.": "Choose at least one photo count.",
  "Opslaan mislukt. Controleer de link of map en probeer opnieuw.": "Could not save. Check the link or folder and retry.",
+ "De app is nog bezig. Probeer het zo opnieuw.": "The app is still working. Try again in a moment.",
  "Opslaan vervangt de huidige reeks.": "Saving replaces the current slides.",
  "Instellingen": "Settings",
  "Voorbeeld": "Preview"
@@ -492,11 +493,12 @@ async function control(action,options={}){
  sending=true;controls()
  try{
   const r=await fetch('/control',{method:'POST',headers:{'X-Frame':'1'},body:JSON.stringify({action,...options})})
-  if(!r.ok)throw Error()
+  if(!r.ok)throw Error(r.status)
   sending=false;await update()
- }catch{
+ }catch(e){
   if(diskPending){diskPending='';el('diskResult').textContent=en?'Action failed.':'Actie mislukt.'}
   sending=false;controls()
+  if(e.message==='409'){el(el('television').open?'tvResult':el('disk').open?'diskResult':'feedback').textContent=t('De app is nog bezig. Probeer het zo opnieuw.');return}
   if(el('television').open){el('tvResult').textContent=en?'Check the IP and MAC address.':'Controleer het IP- en MAC-adres.';return}
   if(options.link){alert(en?'Check the public iCloud album link.':'Controleer de openbare iCloud-albumlink.');return}
   el('feedback').textContent=en?'Request failed. Try again.':'Opdracht mislukt. Probeer opnieuw.'
@@ -600,7 +602,7 @@ el('form').onsubmit=async e=>{
  if(c.source==='icloud'){c.link=el('link').value.trim();c.album=''}
  else c.forget=el('forget').checked
  el('saveResult').textContent='';saving=true;el('fields').disabled=true;el('make').disabled=true;el('error').textContent=''
- try{const r=await fetch('/make',{method:'POST',headers:{'X-Frame':'1'},body:JSON.stringify(c)});if(!r.ok)throw Error();el('link').value='';el('forget').checked=false;el('saveResult').textContent=en?'Settings saved. Check the preview for progress.':'Opgeslagen. Bekijk de voortgang bij het voorbeeld.';if(matchMedia('(max-width:850px)').matches){el('slides').focus({preventScroll:true});el('slides').scrollIntoView()}}catch{el('error').textContent=t('Opslaan mislukt. Controleer de link of map en probeer opnieuw.')}
+ try{const r=await fetch('/make',{method:'POST',headers:{'X-Frame':'1'},body:JSON.stringify(c)});if(!r.ok)throw Error(r.status);el('link').value='';el('forget').checked=false;el('saveResult').textContent=en?'Settings saved. Check the preview for progress.':'Opgeslagen. Bekijk de voortgang bij het voorbeeld.';if(matchMedia('(max-width:850px)').matches){el('slides').focus({preventScroll:true});el('slides').scrollIntoView()}}catch(e){el('error').textContent=e.message==='409'?t('De app is nog bezig. Probeer het zo opnieuw.'):t('Opslaan mislukt. Controleer de link of map en probeer opnieuw.')}
  saving=false;el('fields').disabled=false;await update()
 }
 document.addEventListener('keydown',e=>{

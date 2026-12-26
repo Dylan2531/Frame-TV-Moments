@@ -52,13 +52,20 @@ def season_order(photos,ages,month):
         return rank,ages.get(p['id'],0),dist+random.random()*3
     return sorted(photos,key=score)
 
+# Mappen van de NAS of Windows, zonder eigen foto's. / NAS and Windows folders that hold no photos of your own.
+SYSTEM_FOLDERS={'#recycle','@recycle','@recycle_bin','$recycle.bin','recycle bin','recycler','.trash','#snapshot','@snapshot',
+                '@eadir','@tmp','@sharebin','@appstore','lost+found','system volume information'}
+
+def skipped(parts):
+    return any(s.startswith('.') for s in parts) or any(s.lower() in SYSTEM_FOLDERS for s in parts[:-1])
+
 def scan(album,root=SRC,cache_fits=None):
     cache=load(DATA/'cache-v2.json',{})
     found={}; new={}; bad=0; albums=set()
     for p in root.rglob('*'):
         if p.suffix.lower() not in ('.jpg','.jpeg','.png','.webp','.heic','.heif') or p.is_symlink() or not p.is_file():continue
         rel=p.relative_to(root)
-        if any(s.startswith('.') for s in rel.parts) or root.resolve() not in p.resolve().parents:continue
+        if skipped(rel.parts) or root.resolve() not in p.resolve().parents:continue
         if len(rel.parts)>1: albums.add(rel.parts[0])
         try:
             st=p.stat()
