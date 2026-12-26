@@ -52,11 +52,40 @@ for name in designs.DESIGNS:
             with patch.object(designs,'load',wraps=designs.load) as loaded:
                 assert designs.paint(name,odd[:n],'#191b1c',36*seed,320,seed).size==(320,180)
                 assert {c.args[0]['id'] for c in loaded.call_args_list}=={p['id'] for p in odd[:n]}
-for p in odd:p['path'].unlink()
 mix=dict(g.DEFAULT,layout='Afwisselend')
 with patch.object(designs,'paint') as drawn:
     for _ in designs.DESIGNS:g.paint([(pool[0],None)],'white',mix)
     assert sorted(c.args[0] for c in drawn.call_args_list)==sorted(designs.DESIGNS)
+# Een of twee foto's wisselen, de rest blijft op zijn plek. / One or two photos change, the rest stays put.
+for queued in (True,False):
+    config=dict(g.DEFAULT,counts=[5]);history={}
+    if queued:config['_queue']=pool[:60].copy()
+    plan,recent=g.choose(pool[:60],history,config,{})
+    group=[p for p,_ in plan]
+    scene=dict(photos=group,slots=[p['ratio'] for p in group],left=set(range(5)))
+    seen={p['id'] for p in group};steps=[]
+    while True:
+        before=group.copy()
+        count=g.swap(pool[:60],history,config,scene,recent)
+        if not count:break
+        places=[i for i in range(5) if group[i] is not before[i]]
+        assert len(places)==count and count in (1,2)
+        for i in places:
+            assert group[i]['id'] not in seen and abs(g.math.log(group[i]['ratio']/scene['slots'][i]))<=.3
+            seen.add(group[i]['id'])
+        assert recent['ids']==[p['id'] for p in group]
+        steps.append(places)
+    assert sorted(sum(steps,[]))==list(range(5))
+assert g.swap(pool,{},dict(g.DEFAULT),dict(photos=pool[:1],slots=[1],left={0}),{})==0
+from PIL import ImageChops
+for name in designs.DESIGNS:
+    first=[dict(p,shape=p['ratio']) for p in odd[1:6]]
+    second=first.copy();second[2]=dict(odd[0],ratio=first[2]['ratio'],shape=odd[0]['ratio'])
+    a,b=[designs.paint(name,photos,'#ffffff',36,320,7) for photos in (first,second)]
+    changed=ImageChops.difference(a,b).convert('L').point(lambda v:255 if v>40 else 0).histogram()[255]/(320*180)
+    assert .01<changed<(1 if name=='Blikvanger' else .7),(name,changed)
+for p in odd:p['path'].unlink()
+print('Foto voor foto wisselen OK / Changing photo by photo OK')
 print(len(g.LAYOUTS),'lay-outs, elke foto zichtbaar / layouts, every photo used OK')
 s.cfg.update(amount=4)
 s.refresh()
@@ -138,11 +167,14 @@ assert b'200 OK' in request('/control',post=json.dumps(dict(action='guest',ids=s
 with patch.object(s,'paint',wraps=g.paint) as rendered:
     s.run_job(s.pending.copy());s.pending.clear();s.trigger.clear()
     actual=[photo['id'] for call in rendered.call_args_list for photo,box in call.args[0]]
-    assert sorted(actual)==sorted(selected)
+    assert set(actual)==set(selected) and s.state['used']==11
+    fresh=sum(slide.get('changed',slide['n']) for slide in s.state['slides'])
+    assert fresh==11 and any('changed' in slide for slide in s.state['slides'])
 assert all(2<=slide['n']<=5 for slide in s.state['slides'])
 stamp=s.state['stamp'];s.refresh();assert stamp==s.state['stamp'] and s.state['guestMax']==5
+s.cfg.update(gradual=False)
 s.run_job(dict(action='resume',ids=[]))
-assert not s.state['guest'] and s.status['result']=='local'
+assert not s.state['guest'] and not any('changed' in slide for slide in s.state['slides']) and s.status['result']=='local'
 import frame_tv as ft
 from unittest.mock import Mock
 tv=s.tv
@@ -220,6 +252,35 @@ with patch.object(ft,'device',return_value=('testtv','on')) as info,patch.object
             order.append(tv.current_id)
         assert all(a!=b for a,b in zip(order,order[1:])) and set(order)==set(registry)
         tv.config['shuffle']=False
+        # Bij geleidelijke collages bewaakt de app de volgorde, ook bij langere tijden.
+        # With gradual collages the app keeps the order, at longer intervals too.
+        steps=[dict(slide,changed=1) if i in (1,3) else slide for i,slide in enumerate(slides)]
+        art.rotation.return_value=dict(value='3')
+        s.run_job(dict(action='duration',duration='3min'))
+        assert tv.config['driver']=='tv' and tv.own_interval() is None
+        art.rotation.return_value=dict(value='off')
+        for shuffle in (False,True):
+            tv.config['shuffle']=shuffle
+            tv.queue=[]
+            order=[]
+            for _ in range(24):
+                clock[0]+=180
+                tv.run('poll',steps,{})
+                order.append(tv.current_id)
+            assert tv.config['driver']=='app' and tv.own_interval()==180 and set(order)==set(registry)
+            for a,b in zip(order,order[1:]):
+                assert b not in ('MY_R2','MY_R4') or a=='MY_R'+str(int(b[-1])-1),order
+        tv.config['shuffle']=False
+        # Uitgezet: de tv neemt het weer over, tenzij hij weigert. / Turned off: the TV takes over again, unless it refuses.
+        art.rotation.return_value=dict(value='off')
+        tv.run('poll',slides,{})
+        assert tv.config['driver']=='app' and tv.refused and tv.mode=='art'
+        tv.refused=False
+        art.rotation.return_value=dict(value='3')
+        tv.run('poll',slides,{})
+        assert tv.config['driver']=='tv' and tv.own_interval() is None
+        art.rotation.return_value=dict(value='off')
+        s.run_job(dict(action='duration',duration='1min'))
         # Nooit wisselen als er tv wordt gekeken. / Never change slides while someone is watching.
         clock[0]+=60
         art.select_image.reset_mock()

@@ -118,11 +118,11 @@ def tape(width,height,rng):
     return strip
 
 def load(photo,w,h):
-    """Fill a box. The crop favours the upper part, where faces usually are."""
+    """Fill a box. shape is the real ratio when the photo borrows a place of another ratio. The crop favours the upper part, where faces usually are."""
     with Image.open(photo['path']) as raw:
         raw.draft('RGB',(w,h))
         image=ImageOps.exif_transpose(raw).convert('RGB')
-    if abs(math.log(w/h/photo['ratio']))<.62:
+    if abs(math.log(w/h/photo.get('shape',photo['ratio'])))<.62:
         return ImageOps.fit(image,(w,h),method=Image.Resampling.LANCZOS,centering=(.5,.4))
     # Te veel uitsnede: vul de randen met een vage kopie. / Too much cropping: show it all over a blurred copy.
     small=ImageOps.fit(image,(max(1,w//16),max(1,h//16))).filter(ImageFilter.GaussianBlur(max(w,h)/420))

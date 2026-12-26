@@ -42,6 +42,8 @@ page = re.sub(r",\n \['Afwisselend'.*?\n\]",'\n]',page,flags=re.S)
 assert "['Strak','Raster'" in page and "'Blikvanger','Blikvanger'" not in page and "'Afwisselend','Afwisselend'" not in page
 page = page.replace('Album op de NAS','Testalbum').replace('NAS album','Test album')
 page = re.sub('<label class="row number" for="hours">.*?</label>', '<input type="hidden" id="hours" value="24">', page)
+page, found = re.subn('<div id="gradualRow">.*?</div>', '<div id="gradualRow" hidden><input type="checkbox" id="gradual"></div>', page, flags=re.S)
+assert found==1
 page = page.replace('const english={','''const english={
  "Diashow":"Slideshow","Herstellen":"Reset","Eigen foto’s testen":"Try your own photos",
  "Maximaal 24 foto’s. Herstellen wist je testselectie.":"Up to 24 photos. Reset clears your selection.",

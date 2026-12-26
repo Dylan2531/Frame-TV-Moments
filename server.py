@@ -224,6 +224,7 @@ def refresh(force=False,selection=None,guest_max=None,album_key=None):
         c.update(_queue=season_order(photos,ages,month),_quarter=q)
     color,note=palette(c); slides=[]
     broken=set()
+    scene=None
     if 'kind' in photos[0]:c['_prepare']=lambda group:prepare(group,broken)
     batch=storage.Batch()
     previous={slide['file']:slide for slide in state['slides']}
@@ -232,17 +233,32 @@ def refresh(force=False,selection=None,guest_max=None,album_key=None):
         while len(slides)<c['amount'] and len(used|broken)<len(photos):
             i=len(slides)
             status['message']=f'Collage {i+1} wordt gemaakt…'
-            plan,last=choose(photos,hist,c,last)
-            status['bad']=bad+len(broken)
-            if not plan:continue
-            pic=paint(plan,color,c)
+            changed=0
+            if scene:
+                changed=swap(photos,hist,c,scene,last)
+                status['bad']=bad+len(broken)
+                if not changed:
+                    scene=None
+                    continue
+            else:
+                plan,last=choose(photos,hist,c,last)
+                status['bad']=bad+len(broken)
+                if not plan:continue
+                group=[p for p,_ in plan]
+                scene=dict(photos=group,boxes=[b for _,b in plan],slots=[p['ratio'] for p in group],
+                           left=set(range(len(group))),layout=pick_layout(c),seed=random.getrandbits(32))
+            # Zelfde plekken en zelfde toeval, dus alleen de nieuwe foto's vallen op.
+            # Same places and same randomness, so only the new photos stand out.
+            plan=[(dict(p,ratio=slot,shape=p['ratio']),box) for p,slot,box in zip(scene['photos'],scene['slots'],scene['boxes'])]
+            pic=paint(plan,color,c,layout=scene['layout'],seed=scene['seed'])
+            if not c['gradual']:scene=None
             filename=f'frame-{i+1:03}.jpg'
             raw=render_bytes(pic,91)
             batch.add(OUT/filename,raw)
             pic.thumbnail((1104,621))
             preview=render_bytes(pic,86)
             batch.add(DATA/filename,preview)
-            slides.append(dict(file=filename,n=len(plan),fileHash=hashlib.sha256(raw).hexdigest(),
+            slides.append(dict(file=filename,n=len(plan),**(dict(changed=changed) if changed else {}),fileHash=hashlib.sha256(raw).hexdigest(),
                                previewHash=hashlib.sha256(preview).hexdigest()))
             used.update(last['ids'])
         if not slides:
@@ -350,7 +366,7 @@ def validate(d):
     require(isinstance(d['counts'],list) and 1<=len(d['counts'])<=6 and all(type(i)==int and 1<=i<=6 for i in d['counts']))
     require(d['layout'] in LAYOUTS)
     require(isinstance(d['clouds'],list) and all(isinstance(i,str) and i in library for i in d['clouds']) and len(set(d['clouds']))==len(d['clouds']))
-    for k in ('fit','season','seasonal'):require(type(d[k])==bool)
+    for k in ('fit','season','seasonal','gradual'):require(type(d[k])==bool)
     for k,m,M in [('gap',0,120),('amount',1,60),('hours',1,168)]:require(type(d[k])==int and m<=d[k]<=M)
 
 # Zonder aanmelding bereikbaar, bevat geen eigen gegevens. / Served without sign-in, contains no private data.
