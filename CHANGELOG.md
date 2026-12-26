@@ -2,6 +2,10 @@
 
 ## 1.2 · develop
 
+### Uploaden blijft niet meer hangen / Uploads no longer hang
+
+- Bevestigt de tv een beeld niet, dan stopt het wachten na hooguit 45 seconden per stap, ook als de tv de verbinding openhoudt. De app kijkt of het beeld toch is aangekomen en gaat anders door met het volgende. Het Docker-logboek noemt welk beeld niet lukte. / If the TV does not confirm an image, waiting ends after at most 45 seconds per step, even when the TV keeps the connection open. The app checks whether the image arrived after all and otherwise moves on to the next one. The Docker log names the image that failed.
+
 ### Foto voor foto wisselen / Photo by photo
 
 - Per wissel komen er één of twee nieuwe foto's in de collage. De rest blijft op zijn plek. Zijn alle foto's een keer vervangen, dan volgt een nieuwe collage. Zo gaat de app rustiger door je foto's. Uitzetten kan bij **Reeks**. De app bepaalt hierbij de volgorde op de tv, dus laat de NAS aanstaan. / Each change brings one or two new photos into the collage while the rest stays put. Once every photo has been replaced, a new collage follows, so your photos last longer. Turn it off under **Slideshow**. The app controls the order on the TV, so keep the NAS running.

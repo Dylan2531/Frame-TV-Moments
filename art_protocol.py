@@ -13,6 +13,9 @@ from urllib.parse import urlencode
 from local_net import address, exact, tcp
 
 MAX_PACKET=16*1024*1024
+# Een 4K-beeld versturen en verwerken duurt langer dan een gewone opdracht.
+# Sending and processing a 4K image takes longer than a plain command.
+UPLOAD_TIMEOUT=45
 
 def encode(value):
     return json.dumps(value,separators=(',',':')).encode()
@@ -58,16 +61,18 @@ def send(sock,payload,opcode=1):
     sock.sendall(bytes([128|opcode])+prefix+mask)
     sock.sendall(masked)
 
-def receive(sock):
+def receive(sock,deadline=None):
+    # Een tv die alleen pings stuurt, mag het wachten niet eindeloos verlengen.
+    # A TV that only sends pings must not extend the wait forever.
     result=bytearray()
     started=False
     for _ in range(1024):
-        flags,size=exact(sock,2)
+        flags,size=exact(sock,2,deadline)
         op=flags&15
         if flags&112 or size&128:raise ValueError('invalid frame')
-        if size>=126:size=int.from_bytes(exact(sock,2 if size==126 else 8),'big')
+        if size>=126:size=int.from_bytes(exact(sock,2 if size==126 else 8,deadline),'big')
         if size+len(result)>MAX_PACKET:raise ValueError('packet too large')
-        block=exact(sock,size)
+        block=exact(sock,size,deadline)
         if op>=8:
             if size>125 or not flags&128:raise ValueError('control frame')
             if op==8:raise ConnectionError('closed')
@@ -110,8 +115,9 @@ class ArtSession:
         self.pin=fingerprint
         handshake(self.sock,self.host,self.token)
         connected=ready=False
+        deadline=time.monotonic()+self.timeout
         for _ in range(32):
-            frame,_=split_packet(receive(self.sock))
+            frame,_=split_packet(self.packet(deadline))
             event=frame.get('event')
             if event in ('ms.channel.unauthorized','ms.error'):raise PermissionError('pairing refused')
             if event=='ms.channel.connect':
@@ -132,10 +138,14 @@ class ArtSession:
         else:send(self.sock,len(request).to_bytes(2,'big')+request+image,2)
         return tag
 
-    def reply(self,tag,expected=None):
-        deadline=time.monotonic()+self.timeout
+    def packet(self,deadline):
+        try:return receive(self.sock,deadline)
+        finally:self.sock.settimeout(self.timeout)
+
+    def reply(self,tag,expected=None,timeout=None):
+        deadline=time.monotonic()+(timeout or self.timeout)
         while time.monotonic()<deadline:
-            event,tail=split_packet(receive(self.sock))
+            event,tail=split_packet(self.packet(deadline))
             if event.get('event')!='d2d_service_message':continue
             data=unpack(event['data'])
             ref=data.get('request_id') or data.get('id')
@@ -173,11 +183,12 @@ class ArtSession:
         answer=self.reply(self.emit('get_thumbnail',dict(content_id=cid),transfer=True))
         if answer.get('_tail'):return answer['_tail']
         with closing(self.transfer_socket(unpack(answer['conn_info']))) as f:
-            length=int.from_bytes(exact(f,4),'big')
+            deadline=time.monotonic()+self.timeout
+            length=int.from_bytes(exact(f,4,deadline),'big')
             if not 0<length<=65536:raise ValueError('thumbnail header')
-            size=int(json.loads(exact(f,length))['fileLength'])
+            size=int(json.loads(exact(f,length,deadline))['fileLength'])
             if not 0<size<=MAX_PACKET:raise ValueError('thumbnail size')
-            return exact(f,size)
+            return exact(f,size,deadline)
 
     def upload(self,raw):
         if self.version is None:
@@ -196,6 +207,7 @@ class ArtSession:
             header=encode(dict(version='0.0.1',num=0,total=1,fileType='jpg',fileName='image',
                                fileLength=len(raw),secKey=detail['key']))
             with closing(self.transfer_socket(detail)) as f:
+                f.settimeout(UPLOAD_TIMEOUT)
                 f.sendall(len(header).to_bytes(4,'big')+header)
                 f.sendall(raw)
-        return self.reply(tag,'image_added')['content_id']
+        return self.reply(tag,'image_added',UPLOAD_TIMEOUT)['content_id']

@@ -321,7 +321,9 @@ def operate_tv(action,job):
     try:
         if action!='poll':status['result']=''
         tv.run(action,state['slides'],job)
-    except Exception:
+    except Exception as e:
+        # Een tv die uitstaat is geen storing. / A TV that is off is not a fault.
+        if action!='poll' or tv.progress:log_error(e)
         tv.mode='unknown'
         if action!='poll' or tv.progress:tv.notice='failed'
     finally:tv.progress=''
