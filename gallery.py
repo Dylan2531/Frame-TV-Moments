@@ -3,6 +3,7 @@ import os, json, time, random, hashlib, re, threading, math
 from datetime import datetime
 from pathlib import Path
 from PIL import Image, ImageOps
+import designs
 try:
     from pillow_heif import register_heif_opener
     register_heif_opener()
@@ -13,7 +14,8 @@ Image.MAX_IMAGE_PIXELS = 60000000
 ROOT=Path(os.getenv('ROOT','.'))
 SRC,OUT,DATA=[ROOT/x for x in ('photos','output','data')]
 for d in (SRC,OUT,DATA): d.mkdir(exist_ok=True)
-DEFAULT=dict(style='Linnen',counts=[6],gap=36,amount=16,hours=24,album='',season=False,fit=False,seasonal=True,source='nas')
+DEFAULT=dict(style='Linnen',counts=[6],gap=36,amount=16,hours=24,album='',season=False,fit=False,seasonal=True,source='nas',layout='Speels')
+LAYOUTS=(*designs.DESIGNS,'Strak','Afwisselend')
 COLORS={'Linnen':'#f2eee5','Galerie':'#191b1c','Wit':'#ffffff','Salie':'#d7ded1','Klei':'#dfbeaa','Mist':'#d7e2ea'}
 
 def save(path,obj):
@@ -165,6 +167,14 @@ def choose(pool,hist,cfg,last):
     return list(zip(group,boxes)),dict(ids=ids,n=n,name=name)
 
 def paint(plan,color,cfg,width=3840):
+    layout=cfg['layout']
+    if layout=='Afwisselend':
+        # Gebruik elke lay-out een keer voordat er een terugkomt. / Use every design before repeating one.
+        bag=cfg.setdefault('_layouts',[])
+        if not bag:bag.extend(random.sample(list(designs.DESIGNS),len(designs.DESIGNS)))
+        layout=bag.pop()
+    if layout!='Strak':
+        return designs.paint(layout,[photo for photo,_ in plan],color,cfg['gap'],width)
     height=width*9//16
     gap=round(cfg['gap']*width/3840)
     canvas=Image.new('RGB',(width,height),color)
