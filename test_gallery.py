@@ -57,16 +57,18 @@ with patch.object(designs,'paint') as drawn:
     for _ in designs.DESIGNS:g.paint([(pool[0],None)],'white',mix)
     assert sorted(c.args[0] for c in drawn.call_args_list)==sorted(designs.DESIGNS)
 # Een of twee foto's wisselen, de rest blijft op zijn plek. / One or two photos change, the rest stays put.
-for queued in (True,False):
+# De volgorde van bestanden verschilt per systeem, dus kies foto's op vorm. / File order differs per system, so pick by shape.
+square=[p for p in pool if p['ratio']==1]
+for choice,queued in [(c,q) for c in (square[:60],pool[:60]) for q in (True,False)]:
     config=dict(g.DEFAULT,counts=[5]);history={}
-    if queued:config['_queue']=pool[:60].copy()
-    plan,recent=g.choose(pool[:60],history,config,{})
+    if queued:config['_queue']=choice.copy()
+    plan,recent=g.choose(choice,history,config,{})
     group=[p for p,_ in plan]
     scene=dict(photos=group,slots=[p['ratio'] for p in group],left=set(range(5)))
     seen={p['id'] for p in group};steps=[]
     while True:
         before=group.copy()
-        count=g.swap(pool[:60],history,config,scene,recent)
+        count=g.swap(choice,history,config,scene,recent)
         if not count:break
         places=[i for i in range(5) if group[i] is not before[i]]
         assert len(places)==count and count in (1,2)
@@ -75,7 +77,9 @@ for queued in (True,False):
             seen.add(group[i]['id'])
         assert recent['ids']==[p['id'] for p in group]
         steps.append(places)
-    assert sorted(sum(steps,[]))==list(range(5))
+    # Zonder passende foto volgt eerder een nieuwe collage. / Without a fitting photo a new collage follows sooner.
+    done=sum(steps,[])
+    assert len(done)==len(set(done)) and (len(done)==5 or any(p['ratio']!=1 for p in choice))
 assert g.swap(pool,{},dict(g.DEFAULT),dict(photos=pool[:1],slots=[1],left={0}),{})==0
 from PIL import ImageChops
 for name in designs.DESIGNS:
@@ -162,7 +166,7 @@ assert s.state['guest']==ids and [x['n'] for x in s.state['slides']]==[1,1]
 stamp=s.state['stamp'];s.refresh();assert stamp==s.state['stamp']
 assert b'400 Bad Request' in request('/control',post='{"action":"show"}')
 assert b'400 Bad Request' in request('/control',post=json.dumps(dict(action='guest',ids=ids,guestMax=7)))
-selected=list(s.catalog)[:11]
+selected=[key for key,p in s.catalog.items() if p['ratio']==1][:11]
 assert b'200 OK' in request('/control',post=json.dumps(dict(action='guest',ids=selected,guestMax=5)))
 with patch.object(s,'paint',wraps=g.paint) as rendered:
     s.run_job(s.pending.copy());s.pending.clear();s.trigger.clear()
