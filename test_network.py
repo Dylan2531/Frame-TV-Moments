@@ -5,6 +5,7 @@ import json
 import socket
 import sys
 import threading
+import time
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parent))
@@ -86,6 +87,24 @@ with patch.object(art,'tcp',side_effect=[client,data]),patch.object(art,'tls',re
 thread.join(2)
 assert passed
 print('Frame protocol and local transfer checks OK',flush=True)
+
+# Een tv die alleen pings stuurt, houdt het wachten niet vast. / A TV that only pings cannot stall a reply.
+client,peer=socket.socketpair()
+stop=threading.Event()
+def pinging():
+    while not stop.wait(.1):peer.sendall(b'\x89\x00')
+pinger=threading.Thread(target=pinging,daemon=True)
+session=art.ArtSession(dict(host='192.168.1.50'),.5)
+session.sock=client
+client.settimeout(.5)
+started=time.monotonic()
+pinger.start()
+try:session.reply('missing','image_added');raise AssertionError('no timeout')
+except TimeoutError:pass
+assert .4<time.monotonic()-started<2 and client.gettimeout()==.5
+stop.set();pinger.join(2)
+client.close();peer.close()
+print('Upload timeout with pings OK',flush=True)
 
 if sys.platform=='linux':
     # No external service is contacted. Only inject test endpoints in this test process.

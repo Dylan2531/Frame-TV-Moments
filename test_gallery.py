@@ -179,6 +179,7 @@ stamp=s.state['stamp'];s.refresh();assert stamp==s.state['stamp'] and s.state['g
 s.cfg.update(gradual=False)
 s.run_job(dict(action='resume',ids=[]))
 assert not s.state['guest'] and not any('changed' in slide for slide in s.state['slides']) and s.status['result']=='local'
+import hashlib
 import frame_tv as ft
 from unittest.mock import Mock
 tv=s.tv
@@ -319,6 +320,55 @@ with patch.object(ft,'device',return_value=('testtv','on')) as info,patch.object
     art.get_thumbnail.side_effect=lambda cid:cid.encode()
     tv.run('sync',s.state['slides'][:1],{})
     assert art.delete.called and 'MY_PERSONAL' in live
+    # Eén mislukt beeld houdt de rest niet tegen. / One failed image does not hold up the rest.
+    def fresh_set(names):
+        slides=[]
+        for i,name in enumerate(names):
+            raw=name.encode()
+            (g.OUT/f'frame-{900+i}.jpg').write_bytes(raw)
+            slides.append(dict(file=f'frame-{900+i}.jpg',fileHash=hashlib.sha256(raw).hexdigest()))
+        return slides
+    registry=lambda:g.load(g.DATA/'tv-art-testtv.json',{})
+    serial=iter(range(1000,2000))
+    lost=[];arrives=False
+    def flaky(raw):
+        cid=f'MY_{next(serial)}'
+        if raw in lost:
+            if arrives:live.add(cid)
+            raise TimeoutError()
+        live.add(cid)
+        return cid
+    art.upload.side_effect=flaky
+    slides=fresh_set(['een','twee','drie'])
+    lost[:]=[b'twee']
+    tv.run('sync',slides,{})
+    assert tv.notice=='partial'
+    assert {r['digest'] for r in registry().values()}>={slides[0]['fileHash'],slides[2]['fileHash']}
+    lost.clear()
+    tv.run('sync',slides,{})
+    digests=[r['digest'] for r in registry().values()]
+    assert all(digests.count(x['fileHash'])==1 for x in slides)
+    # Toch aangekomen zonder bevestiging: niet dubbel sturen en nooit zelf verwijderen.
+    # Arrived without confirmation: do not send twice and never delete it automatically.
+    slides=fresh_set(['vier','vijf'])
+    lost[:]=[b'vier'];arrives=True
+    tv.run('sync',slides,{})
+    kept=next(c for c,r in registry().items() if r['digest']==slides[0]['fileHash'])
+    assert tv.notice!='partial' and registry()[kept]['thumb']==''
+    calls=art.upload.call_count
+    tv.run('sync',slides,{})
+    assert art.upload.call_count==calls
+    tv.run('sync',slides[1:],{})
+    assert tv.notice=='protected' and kept in live
+    # Lukt niets meer, dan stopt de ronde. / When nothing works any more the round stops.
+    lost[:]=[b'zes',b'zeven',b'acht'];arrives=False
+    calls=art.upload.call_count
+    before=s.state
+    s.state=dict(s.state,slides=fresh_set(['zes','zeven','acht']))
+    s.operate_tv('sync',{})
+    s.state=before
+    assert art.upload.call_count==calls+2 and tv.notice=='failed' and tv.progress==''
+    for i in range(3):(g.OUT/f'frame-{900+i}.jpg').unlink()
     info.return_value=('different','on')
     s.run_job(dict(action='show'))
     assert tv.notice=='failed' and wake.call_count==1
