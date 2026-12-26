@@ -158,9 +158,9 @@ class ArtSession:
         ids=[dict(content_id=cid)]
         return unpack(self.ask('delete_image_list',content_id_list=ids).get('content_id_list'))==ids
 
-    def rotation(self,key,minutes,shuffle):
+    def rotation(self,key,value,shuffle):
         if key not in ('slideshow','auto_rotation'):raise ValueError()
-        self.ask('set_'+key+'_status',category_id='MY-C0002',value=str(minutes),
+        self.ask('set_'+key+'_status',category_id='MY-C0002',value=str(value),
                  type='shuffleslideshow' if shuffle else 'slideshow')
         return self.ask('get_'+key+'_status')
 

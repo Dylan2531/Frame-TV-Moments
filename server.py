@@ -228,7 +228,7 @@ def worker():
         now=time.monotonic()
         if job.get('action') not in TV_ACTIONS+('storage','clean','clear'):
             next_check=now+900
-        if job.get('action')=='poll' or next_tv<=now:next_tv=now+20
+        if job.get('action')=='poll' or next_tv<=now:next_tv=now+tv.wait()
         deadline=min(next_check,next_tv) if tv.config else next_check
         trigger.wait(max(0,deadline-now))
 
@@ -354,7 +354,7 @@ class App(BaseHTTPRequestHandler):
                         job.update(ids=ids,guestMax=maximum)
                     if action=='resume':job.update(ids=[])
                     if action=='duration':
-                        require(d['duration'] in frame_tv.INTERVALS)
+                        require(d['duration'] in {**frame_tv.INTERVALS,**frame_tv.OWN_INTERVALS})
                         job.update(duration=d['duration'])
                     pending.update(job);status.update(result='',message='');trigger.set()
                     return self.respond(b'ok')
