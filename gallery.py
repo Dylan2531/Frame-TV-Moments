@@ -200,7 +200,7 @@ def swap(pool,hist,cfg,scene,last):
     def current(p):
         return '_quarter' in cfg and bool(p['date']) and quarter(int(p['date'][5:7]))==cfg['_quarter']
     shown={p['id'] for p in photos}
-    options=[p for p in waiting if current(p)==current(waiting[0]) and p['id'] not in shown][:6 if '_prepare' in cfg else 12]
+    options=[p for p in waiting if current(p)==current(waiting[0]) and p['id'] not in shown][:6 if '_prepare' in cfg else 30]
     def consume(photo):
         if '_queue' in cfg:cfg['_queue'].remove(photo)
         else:hist[photo['id']]=len(hist)
