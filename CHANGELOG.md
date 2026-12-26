@@ -2,6 +2,10 @@
 
 ## 1.2 · develop
 
+### Kortere wisseltijden / Shorter intervals
+
+- Kies ook 30 seconden of 1 minuut als wisseltijd. De tv kan zelf niet korter dan 3 minuten, dus bij deze tijden wisselt de app de collages. Laat de NAS daarvoor aanstaan. / You can now pick 30 seconds or 1 minute. The TV offers nothing below 3 minutes, so the app changes the slides itself at these intervals. Keep the NAS running.
+
 ### Nieuwe lay-outs / New layouts
 
 - Kies onder **Lay-out** uit Plakboek (standaard), Zwevend, Mozaïek, Vormen, Diagonaal, Blikvanger en Raster (de vorige stijl). Met Afwisselend krijgt elke collage een andere lay-out. Bij bijwerken maakt de app een nieuwe reeks in de plakboekstijl.

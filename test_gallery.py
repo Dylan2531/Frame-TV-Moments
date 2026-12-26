@@ -185,7 +185,58 @@ with patch.object(ft,'device',return_value=('testtv','on')) as info,patch.object
     assert art.upload.call_count==len(s.state['slides'])
     art.rotation.return_value=dict(value='3')
     s.run_job(dict(action='duration',duration='3min'))
-    assert tv.config['duration']=='3min'
+    assert tv.config['duration']=='3min' and tv.wait()==ft.POLL
+    assert b'400 Bad Request' in request('/control',post='{"action":"duration","duration":"10s"}')
+    # 30 seconden en 1 minuut wisselt de app zelf. / The app itself drives 30 seconds and 1 minute.
+    slides=[dict(file=f'frame-{i:03}.jpg',fileHash=f'd{i}') for i in range(1,5)]
+    registry={f'MY_R{i}':dict(digest=f'd{i}',thumb='') for i in range(1,5)}
+    real_load=ft.load
+    clock=[1000.]
+    with patch.object(ft,'load',side_effect=lambda p,d:registry if 'tv-art-' in p.name else real_load(p,d)),\
+         patch.object(ft.time,'monotonic',side_effect=lambda:clock[0]),patch.object(tv,'sync'):
+        art.rotation.reset_mock()
+        art.rotation.return_value=dict(value='off')
+        for value,seconds in (('30s',30),('1min',60)):
+            s.run_job(dict(action='duration',duration=value))
+            assert tv.config['duration']==value and tv.notice=='ownInterval'
+            assert art.rotation.call_args.args[1]=='off'
+            art.select_image.reset_mock()
+            end=clock[0]+seconds*8
+            shown=[]
+            while clock[0]<end:
+                before=art.select_image.call_count
+                tv.run('poll',slides,{})
+                if art.select_image.call_count>before:shown.append((clock[0],tv.current_id))
+                assert 0<tv.wait()<=ft.POLL
+                clock[0]+=tv.wait()
+            assert len(shown)==8 and all(b[0]-a[0]==seconds for a,b in zip(shown,shown[1:]))
+            assert [cid for _,cid in shown[:4]]==[cid for _,cid in shown[4:]] and len({cid for _,cid in shown[:4]})==4
+        tv.config['shuffle']=True
+        tv.queue=[]
+        order=[]
+        for _ in range(40):
+            clock[0]+=60
+            tv.run('poll',slides,{})
+            order.append(tv.current_id)
+        assert all(a!=b for a,b in zip(order,order[1:])) and set(order)==set(registry)
+        tv.config['shuffle']=False
+        # Nooit wisselen als er tv wordt gekeken. / Never change slides while someone is watching.
+        clock[0]+=60
+        art.select_image.reset_mock()
+        art.get_artmode.return_value='off'
+        tv.run('poll',slides,{})
+        assert tv.wait()==ft.POLL
+        art.get_artmode.side_effect=['on','off']
+        s.state,normal_state=dict(s.state,slides=slides),s.state
+        s.operate_tv('poll',{})
+        s.state=normal_state
+        art.select_image.assert_not_called()
+        art.get_artmode.side_effect=None
+        art.get_artmode.return_value='on'
+    art.get_current.return_value={'content_id':'MY_PERSONAL'}
+    art.rotation.return_value=dict(value='3')
+    s.run_job(dict(action='duration',duration='3min'))
+    assert tv.config['duration']=='3min' and tv.notice=='interval'
     wake.assert_not_called()
     info.side_effect=[('testtv','standby')]+[('testtv','on')]*20
     art.get_artmode.side_effect=['off']+['on']*20

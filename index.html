@@ -192,8 +192,9 @@ progress::-moz-progress-bar{background:#286149}
 <div class="actions"><button id="showNow" class="primary" disabled>Nu tonen op tv</button><button id="manageTV">Mijn televisie</button></div></div>
 <p role="status" id="tvNotice"></p>
 <div id="tv" hidden><label for="duration">Wisseltijd op de tv</label>
-<div class="actions"><select id="duration"><option value="">Kies een tijd</option><option value="3min">3 min</option><option value="5min">5 min</option><option value="15min">15 min</option><option value="1h">1 uur</option><option value="12h">12 uur</option><option value="1d">1 dag</option><option value="7d">7 dagen</option></select><button id="apply">Toepassen</button></div>
-<small id="durationHint">Zet de tv in Art Mode om de wisseltijd aan te passen.</small></div>
+<div class="actions"><select id="duration"><option value="">Kies een tijd</option><option value="30s">30 sec</option><option value="1min">1 min</option><option value="3min">3 min</option><option value="5min">5 min</option><option value="15min">15 min</option><option value="1h">1 uur</option><option value="12h">12 uur</option><option value="1d">1 dag</option><option value="7d">7 dagen</option></select><button id="apply">Toepassen</button></div>
+<small id="durationHint">Zet de tv in Art Mode om de wisseltijd aan te passen.</small>
+<small id="ownHint" hidden>Bij 30 sec en 1 min wisselt de app de collages. Laat je NAS daarvoor aanstaan.</small></div>
 </section>
 <div class="actions"><button id="sync">Nu synchroniseren</button><button id="pick">Foto’s voor visite</button></div>
 <p role="status" id="feedback"></p>
@@ -374,6 +375,7 @@ const english={
  "Opnieuw koppelen":"Pair again",
  "Zoeken":"Search",
  "Meer opties":"More options",
+ "Bij 30 sec en 1 min wisselt de app de collages. Laat je NAS daarvoor aanstaan.":"At 30 sec and 1 min the app changes the slides. Keep your NAS running.",
  "Zet de tv in Art Mode om de wisseltijd aan te passen.":"Switch the TV to Art Mode to change the interval.",
  "Zet de tv aan en verbind hem met hetzelfde netwerk als de NAS. Bevestig daarna het koppelverzoek op de tv.":"Turn the TV on and connect it to the same network as the NAS. Then accept the pairing prompt on the TV.",
  "IP-adres van de tv":"TV IP address",
@@ -617,7 +619,8 @@ const tvText={
  inactive:['Tv niet in Art Mode of onbereikbaar. De reeks staat lokaal klaar.','TV unavailable or outside Art Mode. Slides are ready locally.'],
  mac:['Zet de tv zelf aan, of vul bij Meer opties het MAC-adres in.','Turn on your TV, or add its MAC address under More options.'],
  protected:['Reeks gesynchroniseerd. Onbevestigde oude beelden zijn behouden.','Slides synchronized. Unverified old images were kept.'],
- interval:['Wisseltijd bevestigd door de tv.','Interval confirmed by TV.']
+ interval:['Wisseltijd bevestigd door de tv.','Interval confirmed by TV.'],
+ ownInterval:['Wisseltijd ingesteld.','Interval set.']
 }
 function renderTV(busy){
  const v=data.television
@@ -714,6 +717,7 @@ function controls(){
    el('duration').dataset.saved=data.duration
    el('duration').value=data.duration
  }
+ el('ownHint').hidden=!['30s','1min'].includes(el('duration').value)
  el('apply').disabled=busy||data.mode!=='art'||!el('duration').value
  const results=en?{full:'Storage limit reached. Check Storage.',local:'Your slideshow is up to date.'}:
  {full:'Opslaglimiet bereikt. Controleer Opslagbeheer.',local:'Je reeks is bijgewerkt.'}
