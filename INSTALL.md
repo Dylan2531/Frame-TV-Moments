@@ -52,9 +52,20 @@ Gebruik Docker met Compose v2 of nieuwer. Bouw vanuit de uitgepakte develop-map.
        docker compose ps
        docker compose logs --tail 50
 
-4. Open http://IP-VAN-DE-NAS:8787 en log in als frame met je eigen wachtwoord. De ingebouwde webserver gebruikt HTTP Basic zonder versleuteling. Gebruik alleen op een afgeschermd, vertrouwd netwerk, liefst achter een HTTPS-proxy. Zet geen poort open naar internet. Bescherm .env en de mappen met privéfoto's. De app heeft geen toegang tot Docker of Apple-inloggegevens nodig.
+4. Open http://IP-VAN-DE-NAS:8787 en log in met je eigen wachtwoord. De ingebouwde webserver gebruikt HTTP zonder versleuteling. Gebruik alleen op een afgeschermd, vertrouwd netwerk, liefst achter een HTTPS-proxy. Zet geen poort open naar internet. Bescherm .env en de mappen met privéfoto's. De app heeft geen toegang tot Docker of Apple-inloggegevens nodig.
 5. Kies de fotobron. **Openbaar iCloud-album** is de standaard bij een nieuwe installatie. Plak de openbare albumlink. Voor lokaal gebruik kies je **Map op de NAS** en zet je foto's in `photos`.
 6. Kies het maximum en de stijl. Klik op **Opslaan en reeks maken**. Controleer de voorvertoning en open een JPEG in `output` voordat je de tv koppelt. De voorvertoning toont de gegenereerde reeks. De tv-status staat bij **Mijn televisie**.
+
+## Inloggen en op je telefoon zetten
+
+Je blijft 90 dagen ingelogd en elk bezoek verlengt dat. **Uitloggen** staat onderaan de fotoreeks en geldt alleen voor dat apparaat. Wijzig `FRAME_PASSWORD` en maak de container opnieuw om alle apparaten uit te loggen. Na vijf foute pogingen wacht de app een minuut.
+
+| Telefoon | Zo zet je de app op je beginscherm | Via `http://NAS-IP:8787` |
+| --- | --- | --- |
+| iPhone | Safari → Deel → **Zet op beginscherm** → laat **Open als webapp** aan | Opent als app, zonder adresbalk |
+| Android | Chrome → menu → **Toevoegen aan startscherm** | Meestal een snelkoppeling die in Chrome opent. Installeren als app vereist HTTPS. |
+
+Je telefoon moet de NAS kunnen bereiken, dus gebruik de wifi thuis. Voor HTTPS zet je een reverse proxy met een geldig certificaat voor de app. Laat die de header `X-Forwarded-Proto: https` meesturen, dan verstuurt de browser de aanmeldcookie alleen versleuteld. Via HTTPS toont de app ook uitleg als de NAS onbereikbaar is. De telefoon bewaart geen foto's voor offline gebruik.
 
 ## Opslagbeheer
 
@@ -146,8 +157,14 @@ docker compose ps
 docker compose logs --tail 50
 ```
 
-4. Open `http://NAS-IP:8787`, sign in as **frame** and choose NL or EN. HTTP Basic does not encrypt credentials or photos. Use a private trusted network, preferably behind an HTTPS reverse proxy. Do not forward the port to the internet. Keep .env, data and photos private.
+4. Open `http://NAS-IP:8787`, sign in with your password and choose NL or EN. Plain HTTP does not encrypt credentials or photos. Use a private trusted network, preferably behind an HTTPS reverse proxy. Do not forward the port to the internet. Keep .env, data and photos private.
 5. Paste the public shared album link, or choose the local NAS folder and place images in `photos`. Saving regenerates the slides immediately. Check a 3840 × 2160 JPEG in output before connecting the TV. The preview shows generated slides. Check the TV status under **My TV**. Health checks verify the local server and worker. If startup fails, check credentials, directory permissions and port 8787.
+
+### Sign in and add to your phone
+
+You stay signed in for 90 days, renewed on every visit. **Sign out** below the slideshow applies to that device only. Change `FRAME_PASSWORD` and recreate the container to sign out every device. Five wrong attempts pause sign-in for a minute.
+
+On iPhone use Safari → Share → **Add to Home Screen** and keep **Open as Web App** on. This works over `http://NAS-IP:8787`. On Android use Chrome → menu → **Add to Home screen**. Over HTTP this is usually a shortcut that opens in Chrome. Installing it as an app requires HTTPS through a reverse proxy with a valid certificate that sends `X-Forwarded-Proto: https`. The phone must be able to reach the NAS. No photos are stored for offline use.
 
 ### Storage
 
