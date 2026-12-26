@@ -7,6 +7,10 @@
 - Kies onder **Lay-out** uit Plakboek (standaard), Zwevend, Mozaïek, Vormen, Diagonaal, Blikvanger en Raster (de vorige stijl). Met Afwisselend krijgt elke collage een andere lay-out. Bij bijwerken maakt de app een nieuwe reeks in de plakboekstijl.
 - Choose Scrapbook (default), Floating, Mosaic, Shapes, Diagonal, Spotlight or Grid (the previous style) under **Layout**. Mix it up gives every slide a different layout. Updating generates a new scrapbook set.
 
+### Kant-en-klare image / Prebuilt image
+
+- GitHub bouwt bij elke wijziging op `main` een image voor de NAS. Met `compose.image.yaml` hoeft de NAS niets meer te bouwen. / GitHub builds an image for the NAS on every change to `main`. With `compose.image.yaml` the NAS no longer builds anything.
+
 ### Opgelost / Fixed
 
 - JPEG’s met een extra beeld erin (MPO), zoals iPhones die maken, werken nu ook uit iCloud. Een onleesbare foto wordt overgeslagen en stopt niet langer de hele reeks. Het Docker-logboek toont waar een fout optrad. / JPEGs with an embedded extra image (MPO), as written by iPhones, now work from iCloud. An unreadable photo is skipped instead of stopping the whole set. The Docker log shows where an error occurred.

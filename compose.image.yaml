@@ -1,0 +1,21 @@
+# Kant-en-klare image van GitHub; bouwt niets op de NAS / Prebuilt image from GitHub; builds nothing on the NAS
+services:
+  gallery:
+    image: ghcr.io/dylan2531/frame-tv-moments:latest
+    pull_policy: always
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"
+    environment:
+      FRAME_DEFAULT_SOURCE: icloud
+      FRAME_PASSWORD: "${FRAME_PASSWORD:?Stel FRAME_PASSWORD in via .env / Set FRAME_PASSWORD in .env}"
+    ports:
+      - "${NAS_IP:?Vul NAS_IP in / Set NAS_IP}:8787:8080"
+    volumes:
+      - ./photos:/app/photos:ro
+      - ./output:/app/output
+      - ./data:/app/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1536m
+    pids_limit: 64
