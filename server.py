@@ -220,7 +220,7 @@ def validate(d):
     require(d['style'] in COLORS and d['album'] in ['']+status['albums'])
     require(isinstance(d['counts'],list) and 1<=len(d['counts'])<=6 and all(type(i)==int and 1<=i<=6 for i in d['counts']))
     require(d['layout'] in LAYOUTS)
-    for k in ('fit','season','seasonal','dates'):require(type(d[k])==bool)
+    for k in ('fit','season','seasonal'):require(type(d[k])==bool)
     for k,m,M in [('gap',0,120),('amount',1,60),('hours',1,168)]:require(type(d[k])==int and m<=d[k]<=M)
 
 class App(BaseHTTPRequestHandler):

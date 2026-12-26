@@ -2,10 +2,10 @@
 
 ## 1.2 · develop
 
-### Speelse collages / Playful collages
+### Nieuwe lay-outs / New layouts
 
-- Collages zien er standaard uit als een plakboek: gekantelde afdrukken in verschillende maten, tape, tekeningetjes en de datum van de foto in handschrift (met Nederlandse maandnamen). Foto's worden niet bijgesneden. Kies **Strak raster** onder **Lay-out** voor de vorige stijl. Bij bijwerken maakt de app een nieuwe reeks in de nieuwe stijl.
-- Collages now default to a scrapbook look: tilted prints in varied sizes, tape, small drawings and handwritten capture dates (Dutch month names). Photos are not cropped. Choose **Clean grid** under **Layout** for the previous style. Updating generates a new set.
+- Kies onder **Lay-out** uit Plakboek (standaard), Zwevend, Mozaïek, Vormen, Diagonaal, Blikvanger en Raster (de vorige stijl). Met Afwisselend krijgt elke collage een andere lay-out. Bij bijwerken maakt de app een nieuwe reeks in de plakboekstijl.
+- Choose Scrapbook (default), Floating, Mosaic, Shapes, Diagonal, Spotlight or Grid (the previous style) under **Layout**. Mix it up gives every slide a different layout. Updating generates a new scrapbook set.
 
 ### Zelfstandige NAS-versie
 

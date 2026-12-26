@@ -33,7 +33,9 @@ page = re.sub('<label for="source">.*?</select>', '''<select id="source" hidden>
 <input id="files" type="file" multiple accept="image/jpeg,image/png,image/webp">
 <small>Maximaal 24 foto’s. Herstellen wist je testselectie.</small>''',page)
 # De demo tekent in de browser en kent alleen het raster. / The browser demo only draws the grid.
-page = re.sub('<label for="layout">.*?</select>','<input type="hidden" id="layout" value="Strak">',page)
+page = re.sub(r"const layoutChoices=\[.*?(?= \['Strak')",'const layoutChoices=[\n',page,flags=re.S)
+page = re.sub(r",\n \['Afwisselend'.*?\n\]",'\n]',page,flags=re.S)
+assert "['Strak','Raster'" in page and "'Blikvanger','Blikvanger'" not in page and "'Afwisselend','Afwisselend'" not in page
 page = page.replace('Album op de NAS','Testalbum').replace('NAS album','Test album')
 page = re.sub('<label class="row">Nieuwe reeks.*?</label>', '<input type="hidden" id="hours" value="24">', page)
 page = page.replace('const english={','''const english={

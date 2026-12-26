@@ -1,7 +1,7 @@
 FROM python:3.13-slim-bookworm
 WORKDIR /app
 RUN pip install --no-cache-dir --only-binary=:all: Pillow==13.0.0 pillow-heif==1.9.0
-COPY local_net.py run_local.py art_protocol.py frame_tv.py storage.py icloud.py gallery.py scrapbook.py caveat.ttf CAVEAT-OFL.txt server.py index.html ./
+COPY local_net.py run_local.py art_protocol.py frame_tv.py storage.py icloud.py gallery.py designs.py server.py index.html ./
 USER 1000:1000
 ENV HOST=0.0.0.0 PYTHONDONTWRITEBYTECODE=1 TZ=Europe/Amsterdam
 CMD ["python","-I","-S","run_local.py"]
