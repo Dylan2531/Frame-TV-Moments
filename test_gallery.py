@@ -480,12 +480,14 @@ assert {p['path'].parent.name for p in found if p['path'].name=='weg.jpg'}=={'#z
 print('Prullenbak en systeemmappen overgeslagen / Recycle bin and system folders skipped OK')
 # De tv-controle laat de bediening vrij en verliest geen opdracht. / A slow TV check keeps the controls available.
 import threading
-polling,release,finished=threading.Event(),threading.Event(),threading.Event()
+polling,counting,release,finished=(threading.Event() for _ in range(4))
 jobs=[]
 def slow(job):
     jobs.append(job.get('action'))
     if jobs[-1]=='poll':
         polling.set();release.wait(10)
+    if jobs[-1]=='count':
+        counting.set();release.wait(10)
     if jobs[-1]=='make':finished.set()
     if jobs[-1]=='sync':
         assert b'409 Conflict' in request('/control',post='{"action":"sync"}')
@@ -498,6 +500,16 @@ with patch.object(s.tv,'config',dict(host='192.168.1.55')),patch.object(s,'run_j
     assert b'200 OK' in request('/make',post=json.dumps(g.DEFAULT))
     assert state_now()['busy'] and 'make' not in jobs
     assert b'409 Conflict' in request('/make',post=json.dumps(g.DEFAULT))
+    release.set()
+    assert finished.wait(10)
+    # Albums achter elkaar toevoegen kan tijdens het tellen. / Albums can be added back to back while counting.
+    release.clear()
+    while state_now()['busy']:threading.Event().wait(.01)
+    for name,code in (('Een','B12eenalbum'),('Twee','B12tweealbum'),('Drie','B12driealbum')):
+        assert b'200 OK' in request('/control',post=json.dumps(dict(action='albumAdd',name=name,link='https://www.icloud.com/sharedalbum/#'+code)))
+        assert counting.wait(10) and not state_now()['busy']
+    finished.clear()
+    assert b'200 OK' in request('/make',post=json.dumps(g.DEFAULT)) and state_now()['busy']
     release.set()
     assert finished.wait(10)
 print('Bediening tijdens tv-controle / Controls during TV check OK')
