@@ -1,18 +1,44 @@
 # Testplan / Test plan
 
+[Nederlands](#nederlands) · [English](#english) · [Offline demo](#offline-testen--offline-testing) · [README](README.md) · [README in English](README.en.md)
+
+| Doel / Goal | Wat heb je nodig? / What do you need? |
+| --- | --- |
+| Volledige app proberen / Try the full app | Mac met / with [OrbStack](https://orbstack.dev/) |
+| Alleen collages proberen / Only try collages | Een browser / A browser |
+
 ## Nederlands
 
-Voer `bash Mac/Test.command` uit vanuit de hoofdmap. Controleer dat je op poort 8789 werkt. Gebruik een lege testomgeving voor de eerste controle. De installatie gebruikt alleen .test, een eigen wachtwoord en het Compose-project frame-moments-test. Klik op opslaan om de reeks te vervangen.
+1. Installeer en open [OrbStack](https://orbstack.dev/) en wacht tot Docker actief is.
+2. Pak de [ZIP van het project](https://github.com/Dylan2531/frame-tv-moments/archive/refs/heads/develop.zip) uit en open Terminal in de map met `compose.yaml`.
+3. Start de testversie:
+
+   ```bash
+   bash Mac/Test.command
+   ```
+
+Het script bouwt de app, maakt 24 testbeelden en opent [de testomgeving](http://127.0.0.1:8789). Log in met het testwachtwoord uit Terminal. Dat staat ook in `.test/password`. Alles blijft in de map `.test`, los van je NAS. Je hebt geen tv nodig.
+
+| Opdracht | Wat doet het? |
+| --- | --- |
+| `bash Mac/Test.command` | Starten of opnieuw starten |
+| `bash Mac/Test.command stop` | Stoppen, je testinstellingen blijven bewaard |
+| `bash Mac/Test.command logs` | Fouten bekijken |
+
+Bij een fout over de Docker-socket controleer je eerst `docker --context orbstack info`.
+
+### Wat controleer je?
 
 | Stap | Verwacht resultaat |
 | --- | --- |
 | Eerste start | 24 unieke beelden in Studio en Horizon, met een voorvertoning |
-| Kies Studio, zet seizoensvoorkeur uit en sla op | Na herladen is Studio gekozen en blijft de voorkeur uit |
-| Wissel NL en EN | Teksten veranderen en ook nog niet opgeslagen instellingen blijven staan |
-| Kies een andere lay-out | Eronder verschijnt een voorbeeld met foto’s uit de opgeslagen bron. De reeks blijft gelijk tot je opslaat |
+| Kies bij Instellingen → Foto’s de map Studio, zet de seizoensvoorkeur uit en sla op | Na herladen is Studio gekozen en blijft de voorkeur uit |
+| Kies bij Instellingen → App een andere taal | Teksten veranderen en ook nog niet opgeslagen instellingen blijven staan |
+| Kies bij Instellingen → Collage een andere lay-out | Eronder verschijnt een voorbeeld met foto’s uit de opgeslagen bron. De reeks blijft gelijk tot je opslaat |
 | Klik op de pijltjes en miniaturen | De grote foto en teller veranderen samen |
 | Kies maximaal 5 | De reeks varieert tot en met 5 foto’s per collage |
-| Open de iCloud-keuze zonder link | Een nieuwe koppeling vereist een link |
+| Kies Gedeelde albums zonder een album toe te voegen en sla op | De app vraagt eerst om een album |
+| Ga met wijzigingen terug naar Fotoreeks | Je ziet dat ze nog niet zijn opgeslagen en ze blijven staan |
 | Stop en herstart | Dezelfde instellingen, beelden en hetzelfde testwachtwoord |
 
 ### Handmatige controles
@@ -33,17 +59,36 @@ De GitHub-test controleert de Docker-build op Linux, aanmelding, de voorbeeldree
 
 ## English
 
-Run `bash Mac/Test.command` from the repository root. Check that you are using port 8789. Start with a fresh test directory. The test uses .test, a separate password and the frame-moments-test Compose project. Saving replaces the test slides.
+1. Install and open [OrbStack](https://orbstack.dev/) and wait until Docker is running.
+2. Extract the [project ZIP](https://github.com/Dylan2531/frame-tv-moments/archive/refs/heads/develop.zip) and open Terminal in the folder containing `compose.yaml`.
+3. Start the test version:
+
+   ```bash
+   bash Mac/Test.command
+   ```
+
+The script builds the app, makes 24 sample images and opens [the test site](http://127.0.0.1:8789). Sign in with the test password shown in Terminal. It is also in `.test/password`. Everything stays in the `.test` folder, separate from your NAS. You need no TV.
+
+| Command | What does it do? |
+| --- | --- |
+| `bash Mac/Test.command` | Start or restart |
+| `bash Mac/Test.command stop` | Stop, keeping your test settings |
+| `bash Mac/Test.command logs` | Show errors |
+
+For a Docker socket error, first check `docker --context orbstack info`.
+
+### What to check
 
 | Step | Expected result |
 | --- | --- |
 | First launch | 24 unique images in Studio and Horizon with a preview |
-| Select Studio, disable seasonal selection and save | Reload keeps Studio and the disabled preference |
-| Switch NL and EN | Labels change and unsaved edits are preserved |
-| Choose another layout | A sample with photos from the saved source appears below. The slides stay the same until you save |
+| Under Settings → Photos choose the Studio folder, turn off the season preference and save | Reload keeps Studio and the disabled preference |
+| Choose another language under Settings → App | Labels change and unsaved edits are preserved |
+| Choose another layout under Settings → Collage | A sample with photos from the saved source appears below. The slides stay the same until you save |
 | Use arrows and thumbnails | Preview and counter change together |
 | Choose a maximum of 5 | Slides vary up to 5 photos each |
-| Select iCloud without a link | A new connection requires a link |
+| Choose Shared albums without adding an album and save | The app first asks for an album |
+| Return to Slideshow with edits | You see that they are not saved yet and they are kept |
 | Stop and restart | Settings, images and test password persist |
 
 ### Manual checks

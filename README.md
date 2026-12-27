@@ -1,93 +1,122 @@
+**Nederlands** · [English](README.en.md)
+
 # Frame TV Moments
 
-**Nederlands** · [English](#english) · [Download develop](https://github.com/Dylan2531/Frame-TV-Moments/archive/refs/heads/develop.zip)
+### Samsung The Frame TV-fotocollages, direct van je NAS
 
-Maak 4K-collages voor Samsung The Frame met foto's van je NAS of een gedeeld album van iCloud of Google Foto's. Bekijk het resultaat in je browser. Koppel de tv rechtstreeks via **Instellingen → Televisie**.
+*Turn your Samsung The Frame TV into a living photo collage, straight from your NAS. [Read this page in English.](README.en.md)*
 
-**[Opslagbeheer](INSTALL.md#opslagbeheer)** geeft inzicht in het ruimtegebruik en de instelbare cachelimieten. De bronmap blijft alleen-lezen.
+![Een collage van zes vakantiefoto's in een houten lijst aan de muur](docs/images/hero.jpg)
 
-### Kies je installatie
+Frame TV Moments maakt van je eigen foto's **4K-collages voor de Art Mode van Samsung The Frame**. De app draait in Docker op je NAS, haalt foto's uit een map op die NAS of uit een gedeeld album van iCloud of Google Foto's, en zet de collages via je thuisnetwerk op de tv.
 
-| Doel | Startpunt | Wat je nodig hebt |
-| --- | --- | --- |
-| Dagelijks gebruik | [Installeren op de NAS](INSTALL.md#1-nas) | Docker Compose, een fotomap of een openbaar gedeeld album van iCloud of Google Foto's |
-| Volledige app testen | [OrbStack-test](TESTING.md#nederlands) | Mac met OrbStack, 24 meegeleverde testbeelden |
-| Alleen collages proberen | [Offline demo](TESTING.md#offline-testen--offline-testing) | Een browser en het uitgepakte HTML-bestand |
+**[Installeren](INSTALL.md)** · [Gebruiken](docs/gebruik.md) · [Testen](TESTING.md) · [Wijzigingen](CHANGELOG.md)
 
-Je kunt de app zonder Mac of Home Assistant op je NAS draaien. **Nu synchroniseren** (zonder tv: **Nieuwe foto's zoeken**) controleert de bron direct en werkt een gekoppelde tv alleen bij in Art Mode. Alleen **Nu tonen op tv** mag de tv wekken of het kijken onderbreken. [Lees hoe je de tv koppelt](INSTALL.md#2-samsung-the-frame-rechtstreeks-koppelen).
+## Waar is dit voor gemaakt?
 
-Met **Foto's voor visite** kies je maximaal 60 foto's of een tijdelijk gedeeld album. Toon losse beelden of laat de app het aantal foto's per collage variëren tot het gekozen maximum. **Normale reeks hervatten** gebruikt weer je eigen instellingen.
+Samsung The Frame hangt als een schilderij aan de muur. Je kunt er eigen foto's op zetten, maar dat is handwerk: foto's uitzoeken, bijsnijden, uploaden en af en toe vervangen. Daardoor hangen er al snel maanden dezelfde beelden.
 
-### Lokaal netwerk
+Frame TV Moments neemt dat over. Je kiest één keer welke foto's je wilt zien en hoe de collages eruitzien. Daarna zorgt je NAS elke dag voor een nieuwe reeks. Je hebt er geen Mac, pc, Home Assistant of los apparaat aan de tv voor nodig.
 
-De webapp, beeldverwerking en tv-bediening draaien lokaal. Alleen voor gedeelde albums van iCloud of Google Foto's gebruikt de draaiende applicatie internet. De [installatiehandleiding](INSTALL.md#netwerk-en-afscherming) beschrijft de toegestane verbindingen en de eisen aan de Linux-container.
+## Hoe werkt het?
 
-### Zelfstandig op de NAS
-
-Gebruik de uitgepakte develop-ZIP of maak vanuit de projectmap met `python3 package_nas.py` een apart pakket. `Frame-TV-Moments-NAS.zip` bevat de installatiebestanden en lege gegevensmappen. Het bevat geen eigen foto's, wachtwoorden of OrbStack-script.
-
-Volg de [NAS-installatie](INSTALL.md#1-nas). Voor een lokale bron kies je **Map op de NAS**. Liever iCloud? Maak een gedeeld iCloud-album met een openbare link. Voeg de link met een naam toe in de webapp, vink de albums aan die je wilt tonen en kies **Opslaan en reeks maken**. De NAS controleert de albums elk kwartier, ook als je Mac uitstaat. Iedereen met de link kan het album bekijken. De NAS synchroniseert zelf met de gekoppelde tv in Art Mode.
-
-### Optioneel testen met OrbStack
-
-Installeer [OrbStack](https://orbstack.dev/), open de app en wacht tot Docker actief is. Pak de ZIP uit en open Terminal in de map met `compose.yaml`.
-
-```bash
-bash Mac/Test.command
+```mermaid
+flowchart LR
+    A["Fotomap op je NAS"] --> D["Frame TV Moments<br/>in Docker op je NAS"]
+    B["Gedeeld iCloud-album"] --> D
+    C["Gedeeld album van Google Foto's"] --> D
+    D -->|"4K-collages via je thuisnetwerk"| E["Samsung The Frame<br/>in Art Mode"]
+    F["Browser op telefoon of computer"] <-->|"bekijken en instellen"| D
 ```
 
-Het script bouwt de app, maakt 24 testbeelden en controleert de aanmelding en voorvertoning. Na een geslaagde test opent [de lokale testomgeving](http://127.0.0.1:8789). Log in met het testwachtwoord uit Terminal. Alles staat apart in `.test/`. Gebruik hier alleen testbeelden. De test heeft geen koppeling met je tv nodig.
+1. **Foto's kiezen.** Wijs een map aan of voeg gedeelde albums toe.
+2. **Collages maken.** De NAS maakt standaard 16 collages per dag, met 2 tot 6 foto's per collage.
+3. **Tonen.** Staat de tv in Art Mode, dan stuurt de NAS de nieuwe reeks erheen. Kijk je gewoon tv, dan wacht hij.
 
-- Stoppen kan met `bash Mac/Test.command stop`. Je testinstellingen blijven bewaard.
-- Bekijk fouten met `bash Mac/Test.command logs`. Bij problemen met de Docker-socket controleer je eerst `docker --context orbstack info`.
-- Start opnieuw met hetzelfde startcommando. Je wachtwoord staat in `.test/password`.
-- [Installatie op de NAS, The Frame en iCloud](INSTALL.md) · [Testplan](TESTING.md) · [Wijzigingen](CHANGELOG.md)
+![Het hoofdscherm met de fotoreeks en de bediening van de tv](docs/images/slideshow-nl.jpg)
 
-### English
+## Wat kan het?
 
-Create 4K collages for Samsung The Frame from NAS photos or a shared iCloud or Google Photos album. Preview the results in your browser and optionally sync the JPEGs to the TV over your local network.
+### Zeven lay-outs
 
-### Standalone NAS
+Kies één stijl, of **Afwisselend** voor steeds een andere. Bij elke lay-out zie je eerst een voorbeeld met je eigen foto's. Er verandert pas iets als je opslaat.
 
-Follow the [NAS setup](INSTALL.md#nas-installation). Add one or more public shared iCloud or Google Photos albums by name in the web app and tick the ones to show. The NAS checks for changes every 15 minutes without a Mac. Anyone with the link can view the album.
+![De zeven lay-outs: Plakboek, Zwevend, Mozaïek, Vormen, Diagonaal, Blikvanger en Raster](docs/images/layouts.jpg)
 
-For a local library, choose the NAS folder instead. Run `python3 package_nas.py` in the repository to build `Frame-TV-Moments-NAS.zip` with empty data folders. Use the full repository for OrbStack or the [offline demo](TESTING.md#offline-testen--offline-testing).
+### Foto voor foto wisselen
 
-[Pair a single Frame](INSTALL.md#pair-samsung-the-frame-directly) over your LAN. **Sync now** checks the source and transfers slides only in Art Mode. Only **Show on TV now** may wake the TV. Guest mode supports up to 60 selected photos or a temporary iCloud album. [Storage](INSTALL.md#storage) controls cache size and retention. The running app uses internet for iCloud only. See [runtime networking](INSTALL.md#runtime-networking) for build requirements and limitations.
+Per keer komen er één of twee nieuwe foto's in de collage. De rest blijft hangen, dus het beeld verandert rustig.
 
-### Optional OrbStack test
+![Animatie waarin steeds één of twee foto's in een collage veranderen](docs/images/photo-by-photo.webp)
 
-Install and open [OrbStack](https://orbstack.dev/). Wait for Docker to start. Extract the ZIP and open Terminal in the folder containing `compose.yaml`.
+### Albums mengen
 
-```bash
-bash Mac/Test.command
-```
+Voeg tot 30 gedeelde albums toe, van iPhone en Android door elkaar. Met een schuif per album bepaal je welk deel van de reeks eruit komt.
 
-The script builds the app, creates 24 sample images and checks authentication and preview access. After a successful test it opens [the local test site](http://127.0.0.1:8789). Sign in with the test password printed in Terminal. Files are isolated in `.test/`. Use sample images only. No TV connection is required.
+![Drie albums met schuifjes op 50, 35 en 15 procent](docs/images/albums-nl.jpg)
 
-- Stop with `bash Mac/Test.command stop`. Settings are preserved.
-- Check errors with `bash Mac/Test.command logs`. For socket errors, check `docker --context orbstack info` first.
-- Run the start command again to restart. The password is stored in `.test/password`.
-- [NAS, The Frame and iCloud installation](INSTALL.md#english) · [Testing](TESTING.md#english) · [Changes](CHANGELOG.md)
+### Alle functies
 
-### Projectbestanden / Project files
+| | |
+| --- | --- |
+| **Fotobronnen** | Map op de NAS (JPEG, PNG, WebP en HEIC), gedeelde albums van iCloud en Google Foto's |
+| **Slimme keuze** | Nieuwe foto's eerst, daarna foto's uit het huidige seizoen. Standaard komt elke foto hooguit één keer in een reeks |
+| **Collages** | 3840 × 2160 pixels, 1 tot 6 foto's, zeven lay-outs, zes achtergronden of een kleur per seizoen |
+| **Reeks** | 1 tot 60 collages, elke 1 tot 168 uur vernieuwd en ruim vooraf klaargezet |
+| **Tv** | Automatisch bijwerken in Art Mode, wisseltijd van 30 seconden tot 7 dagen, willekeurige volgorde |
+| **Visite** | Toon tijdelijk 1 tot 60 gekozen foto's of een ander album, en ga daarna terug naar je gewone reeks |
+| **Telefoon** | Werkt in de browser en kan op je beginscherm, in het Nederlands en Engels |
+| **Opslag** | Instelbare limieten en automatisch opruimen |
 
-| Bestand / File | Nederlands | English |
-| --- | --- | --- |
-| Dockerfile, .dockerignore | Bouw en tests | Build and tests |
-| compose.yaml, .env.example | NAS-configuratie | NAS configuration |
-| compose.test.yaml, Mac/Test.command | Afzonderlijke Mac-test | Isolated Mac test |
-| demo.py, check.py | Testbeelden en servercontrole | Fixtures and server checks |
-| index.html, server.py | Beheer, planning en voorvertoningen | UI, scheduling and previews |
-| frame_tv.py, art_protocol.py | Eigen lokale Samsung-koppeling | Local Samsung client |
-| run_local.py, local_net.py, test_network.py | Netwerkisolatie en controles | Network isolation and tests |
-| login.html, sessions.py | Inlogpagina en aanmelding | Sign-in page and sessions |
-| compose.https.yaml, tailscale/config/serve.json | HTTPS via Tailscale voor Android | HTTPS through Tailscale for Android |
-| app.webmanifest, sw.js, icon-*.png | Installeren op je telefoon | Phone installation |
-| storage.py | Opslagbudget en gecontroleerd opruimen | Storage budget and managed cleanup |
-| designs.py | Lay-outs voor de collages | Collage designs |
-| gallery.py, icloud.py, gphotos.py | Selectie, collages en albumimport | Selection, rendering and album imports |
-| test_gallery.py, ui-test.cjs, .github/workflows/test.yml | Automatische controles | Automated checks |
-| package_nas.py | NAS-installatiepakket maken | Build the NAS archive |
-| offline.py, offline.js, offline-test.cjs | Zelfstandige demo en browsertest | Offline demo and browser test |
-| .gitignore | Houdt privébestanden buiten Git | Excludes private files from Git |
+![De app op een telefoon: fotoreeks, albums en lay-outs](docs/images/phone-nl.jpg)
+
+## Je foto's blijven van jou
+
+- De app verandert of verwijdert je originele foto's niet. De fotomap is alleen-lezen gekoppeld.
+- Collages maken en de tv bedienen gebeurt volledig binnen je thuisnetwerk. Er zijn geen statistieken en geen accounts bij derden.
+- Alleen voor gedeelde albums maakt de app verbinding met Apple of Google. Iedereen met de link van zo'n album kan het bekijken.
+- Op de tv verwijdert de app alleen beelden die hij er zelf op heeft gezet.
+
+## Wat heb je nodig?
+
+- Een **Samsung The Frame** met Art Mode, op hetzelfde netwerk als je NAS
+- Een **NAS met Docker en Compose v2**, met een Intel-, AMD- of 64-bits ARM-processor. De handleiding beschrijft een UGREEN-NAS. Andere merken met Docker kunnen ook.
+- Een map met foto's of een gedeeld album
+
+**[Naar de installatiehandleiding](INSTALL.md)**. Alleen even kijken? Dat kan zonder NAS en tv met de [testversie of de offline demo](TESTING.md).
+
+## Wat is al getest?
+
+| Onderdeel | Stand op 27 december 2026 |
+| --- | --- |
+| App, collages en bediening | Automatisch getest bij elke wijziging, op computer- en telefoonformaat |
+| Draaien op een UGREEN-NAS | De app start en is bereikbaar. De kant-en-klare image is daar nog niet bevestigd |
+| Samsung The Frame | Een eerste overdracht naar een echte tv liep vast. De oplossing is alleen met een nagebootste tv getest, net als wisseltijden en willekeurige volgorde |
+| iCloud-album | Foto's laden met een echt album. Meerdere albums mengen is met nagemaakte albums getest |
+| Google Foto's | Getest met één echt openbaar album van vijf foto's, nog niet vanaf een NAS |
+| Beginscherm en HTTPS via Tailscale | Nog niet op echte telefoons getest |
+
+Apple, Google en Samsung bieden geen officiële koppeling voor dit gebruik. Een wijziging bij hen kan een update van de app vereisen.
+
+## Voor ontwikkelaars
+
+De server is geschreven in Python met alleen Pillow en pillow-heif als extra pakketten. De webpagina is gewone HTML en JavaScript zonder externe bestanden.
+
+| Bestand | Functie |
+| --- | --- |
+| `server.py`, `index.html`, `login.html`, `sessions.py` | Webserver, planning, bediening en aanmelden |
+| `gallery.py`, `designs.py` | Foto's kiezen en collages maken |
+| `icloud.py`, `gphotos.py` | Gedeelde albums lezen |
+| `frame_tv.py`, `art_protocol.py` | Rechtstreekse koppeling met The Frame |
+| `run_local.py`, `local_net.py` | Opstarten en netwerktoegang beperken |
+| `storage.py` | Opslaglimieten en opruimen |
+| `app.webmanifest`, `sw.js`, `icon-*.png` | App op je beginscherm |
+| `Dockerfile`, `compose*.yaml`, `.env.example`, `tailscale/` | Docker-installatie |
+| `package_nas.py` | Maakt een ZIP met alleen de installatiebestanden |
+| `test_*.py`, `*-test.cjs`, `check.py`, `demo.py`, `offline.*`, `Mac/` | Tests, testbeelden en demo |
+
+## Over de beelden en merken
+
+De schermafbeeldingen tonen de echte app met voorbeeldfoto's. De gekoppelde tv, de albumnamen en de aantallen per album zijn nagebootst en de lijst om de bovenste collage is getekend. [Makers van de foto's](docs/images/CREDITS.md).
+
+Dit is een onafhankelijk project, niet gemaakt of goedgekeurd door Samsung, Apple, Google of UGREEN. Samsung en The Frame zijn merken van Samsung Electronics.
