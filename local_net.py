@@ -94,9 +94,13 @@ def dispatch(task):
         return {},b'',None
     raise ValueError()
 
-def exact(sock,n):
+def exact(sock,n,deadline=None):
     buf=bytearray()
     while len(buf)<n:
+        if deadline is not None:
+            left=deadline-time.monotonic()
+            if left<=0:raise TimeoutError()
+            sock.settimeout(left)
         chunk=sock.recv(min(65536,n-len(buf)))
         if not chunk:raise EOFError()
         buf.extend(chunk)

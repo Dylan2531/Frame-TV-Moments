@@ -199,6 +199,24 @@ class Television:
                 self.require_art(art)
         raise ValueError('interval')
 
+    def upload(self,art,raw,live):
+        """Returns the content id and whether the TV confirmed it. The id is None if this slide failed."""
+        self.require_art(art)
+        try:
+            cid=art.upload(raw)
+            if not isinstance(cid,str) or not re.fullmatch('MY[_-][A-Za-z0-9_-]+',cid) or cid in live:
+                raise ValueError('unverified upload')
+            return cid,True
+        except (OSError,EOFError,ValueError,KeyError) as e:
+            print(f'Tv-upload {self.progress} mislukt / TV upload failed: {type(e).__name__}',flush=True)
+        # Begin met een schone verbinding en kijk of het beeld toch is aangekomen.
+        # Start with a clean connection and see whether the image arrived after all.
+        art.close()
+        time.sleep(3)
+        art.open()
+        added=[cid for cid in inventory(art)-live if re.fullmatch('MY[_-][A-Za-z0-9_-]+',cid)]
+        return (added[0] if len(added)==1 else None),False
+
     def sync(self,art,slides,show=False):
         if not slides:return
         # The registry is tied to the TV identity, never to an IP address alone.
@@ -214,6 +232,7 @@ class Television:
             if digest!=slide.get('fileHash',digest):raise ValueError('changed slide')
             desired.append((name,digest))
         selected=[]
+        missed=streak=0
         for index,(name,digest) in enumerate(desired):
             self.progress=f'{index+1} / {len(desired)}'
             cid=next((key for key,rec in registry.items()
@@ -221,18 +240,26 @@ class Television:
             if cid is None:
                 raw=(OUT/name).read_bytes()
                 if hashlib.sha256(raw).hexdigest()!=digest:raise ValueError()
-                self.require_art(art)
-                cid=art.upload(raw)
-                if not isinstance(cid,str) or not re.fullmatch('MY[_-][A-Za-z0-9_-]+',cid) or cid in live:
-                    raise ValueError('unverified upload')
+                cid,sure=self.upload(art,raw,live)
+                if cid is None:
+                    # Eén lastig beeld houdt de rest niet tegen. / One difficult image does not hold up the rest.
+                    missed+=1
+                    streak+=1
+                    if streak>1:raise ConnectionError('uploads failing')
+                    continue
+                streak=0
                 live.add(cid)
                 registry[cid]=dict(digest=digest,thumb='')
                 save(path,registry)
-                try:registry[cid]['thumb']=fingerprint(art,cid)
+                # Zonder bevestiging geen kenmerk, zodat de app dit beeld nooit zelf verwijdert.
+                # Without confirmation no fingerprint, so the app never deletes this image by itself.
+                try:
+                    if sure:registry[cid]['thumb']=fingerprint(art,cid)
                 except Exception:pass
                 save(path,registry)
                 if index+1<len(desired):time.sleep(3)
             selected.append(cid)
+        if not selected:raise ValueError('nothing uploaded')
         confirmed=inventory(art)
         if not set(selected)<=confirmed:raise ValueError('incomplete')
         if show or (self.current_id in registry and self.current_id not in selected):
@@ -263,9 +290,10 @@ class Television:
                 if not art.delete(cid):raise ValueError('delete')
             del registry[cid]
             save(path,registry)
-        self.current=next((name for (name,_),cid in zip(desired,selected) if cid==self.current_id),'')
+        digest=registry.get(self.current_id,{}).get('digest')
+        self.current=next((name for name,d in desired if d==digest),'')
         self.persist(lastSync=time.time())
-        self.notice='protected' if skipped else 'sent'
+        self.notice='partial' if missed else 'protected' if skipped else 'sent'
 
     def run(self,action,slides,job):
         self.progress=''
