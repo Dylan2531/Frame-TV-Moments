@@ -2,6 +2,11 @@
 
 ## 1.2 · develop
 
+### Albums mengen met schuifjes / Mix albums with sliders
+
+- Heb je meer dan één gedeeld album, dan geef je elk album met een schuif een deel van de reeks, bijvoorbeeld 60% van een reis en 40% van de kids. Samen is het altijd 100%. Op 0% doet een album niet mee. Bij elk album staat hoeveel foto's er in de huidige reeks zitten. Had je al meer albums aangevinkt, dan krijgen die eerst elk een gelijk deel. / With more than one shared album, a slider gives each album its part of the slideshow, such as 60% of a trip and 40% of the kids. The total is always 100%. At 0% an album is left out. Each album shows how many of its photos are in the current slideshow. Albums you had already ticked start out with equal shares.
+- Elke foto komt hooguit één keer in een reeks. Heeft een album te weinig foto's voor zijn deel, dan vullen de andere albums aan. Staat dezelfde foto in twee albums, dan herkent de app dat ook als Apple er twee verschillende bestanden van maakt. Bij foto voor foto wisselen blijft een foto wel een paar collages staan. / Every photo appears at most once in a slideshow. If an album has too few photos for its share, the others fill in. A photo that is in two albums is recognised even if Apple serves two different files. When changing photo by photo, a photo still stays for a few collages.
+
 ### Volgende reeks staat ruim van tevoren klaar / The next set is ready well ahead
 
 - De app maakt de volgende reeks voortaan één collage tegelijk, met rust ertussen. Halverwege de looptijd staat alles klaar, dus bij 24 uur ongeveer 12 uur van tevoren. Op het wisselmoment hoeft de NAS alleen nog om te schakelen. Bij **Reeks** zie je hoeveel collages er klaarstaan. Na een herstart gaat de app verder waar die was. / The app now makes the next set one collage at a time, with a rest in between. Everything is ready halfway through the current set, so about 12 hours ahead with a 24 hour set. At the changeover the NAS only has to switch. **Slideshow** shows how many collages are ready. After a restart the app continues where it was.
