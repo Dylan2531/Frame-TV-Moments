@@ -213,6 +213,37 @@ def shown_after(run):
         for i in (ident,*run.get('twins',{}).get(ident,())):ages[i]=now
     return ages
 
+# Wat eerder in elke bron stond en wat er sindsdien bij kwam. / What each source held before and what was added since.
+ARRIVALS=DATA/'arrivals.json'
+arrivals=load(ARRIVALS,dict(known={},new=[]))
+
+def mark(photo):
+    # Apple's kenmerk is in elk album gelijk, het foto-ID niet. / Apple's checksum is the same in every album, the photo id is not.
+    return photo.get('same') or photo['id']
+
+def note_arrivals(photos,sources):
+    """Remember which photos were added to a source. A source that is new itself only sets the starting point."""
+    global arrivals
+    known={k:set(v) for k,v in arrivals['known'].items()}
+    before=set().union(*known.values())
+    shown=shown_before()
+    new=set(arrivals['new'])-{mark(p) for p in photos if p['id'] in shown}
+    found={k:set() for k in sources}
+    for photo in photos:
+        source=photo.get('group',sources[0])
+        found[source].add(mark(photo))
+        if source in known and mark(photo) not in before:new.add(mark(photo))
+    for source,marks in found.items():known[source]=known.get(source,set())|marks
+    updated=dict(known={k:sorted(v) for k,v in known.items()},new=sorted(new))
+    if updated!=arrivals:
+        save(ARRIVALS,updated)
+        arrivals=updated
+
+def newcomers(photos):
+    """Added photos that were not in a slideshow yet."""
+    new=set(arrivals['new']);shown=shown_before()
+    return {p['id'] for p in photos if mark(p) in new and p['id'] not in shown}
+
 def begin_run(photos,c,month,guest=False):
     """Everything needed to make a set, one collage at a time."""
     c=c.copy()
@@ -222,7 +253,8 @@ def begin_run(photos,c,month,guest=False):
         last={}
     else:
         season=month if c['seasonal'] else None
-        c['_queue']=Queue(season_order(photos,shown_before(),season),c.get('mix'),quarter(month) if season else None)
+        new=newcomers(photos)
+        c['_queue']=Queue(season_order(photos,shown_before(),season,new),c.get('mix'),quarter(month) if season else None,new)
     color,note=palette(c)
     # met: foto's die al bekeken zijn, twins: dezelfde foto in een ander album, mixed: aantal per album.
     # met: photos already looked at, twins: the same photo in another album, mixed: number per album.
@@ -305,7 +337,7 @@ def publish(slides,batch,moves,values,arrived=()):
 QUEUE=storage.QUEUE
 REST=20
 # Een wachtrij van een oudere versie wordt opnieuw gemaakt. / A queue from an older version is started again.
-QUEUE_FORMAT=2
+QUEUE_FORMAT=3
 queue=load(QUEUE,None)
 # Pas na een geslaagde controle van de bron. / Only after the source was checked successfully.
 queue_ready=False
@@ -482,6 +514,9 @@ def refresh(force=False,selection=None,guest_max=None,album_key=None,calm=False)
     if not photos:
         status['message']='Geen leesbare foto’s in deze selectie. Bestaande collages blijven staan.'
         return
+    if not guest_cloud:
+        note_arrivals(photos,list(dict.fromkeys(p['group'] for p in photos)|dict.fromkeys(i for i in clouds if counts.get(i,-1)>=0))
+                      if c['source']=='icloud' else ['nas:'+c['album']])
     if whole_album:
         # Keep the newest photos when the album exceeds the guest limit.
         selection=[p['id'] for p in sorted(photos,key=lambda p:(p['date'],p['id']),reverse=True)[:60]]
