@@ -36,12 +36,19 @@ function generate(c){
   stamp:lastStamp=Math.max(Date.now()/1000,lastStamp+.001)}
  while(queue.length&&plans.length<c.amount){
   const limit=Math.max(...c.counts),top=Math.min(limit,queue.length)
+  const last=plans.at(-1)?.length,rest=size=>queue.length-size
+  const prefer=(list,test)=>list.some(test)?list.filter(test):list
   const sizes=[]
-  for(let size=limit<=2||top===1?1:2;size<=top;size++)sizes.push(size)
-  let choices=sizes.filter(size=>size!==plans.at(-1)?.length)
-  if(!choices.length)choices=sizes
-  const balanced=choices.filter(size=>queue.length-size!==1)
-  if(balanced.length)choices=balanced
+  for(let size=limit<=2||top===1?1:Math.min(3,top);size<=top;size++)sizes.push(size)
+  let choices
+  if(limit<=2||top<=2)choices=prefer(prefer(sizes,size=>size!==last),size=>rest(size)!==1)
+  else{
+   // Collages met twee foto's zijn zeldzaam, net als in gallery.py. / Pairs are rare, as in gallery.py.
+   choices=sizes.filter(size=>rest(size)!==1)
+   if(!choices.length)choices=[2]
+   choices=prefer(prefer(choices,size=>rest(size)!==2),size=>size!==last)
+   if(last&&last!==2&&queue.length>4&&Math.random()<.07)choices=[2]
+  }
   const n=plans.length?choices[Math.floor(Math.random()*choices.length)]:Math.max(...choices)
   const group=queue.splice(0,n).sort((a,b)=>a.ratio-b.ratio)
   const aspect=([l,t,r,b])=>(r-l)*16/9/(b-t)

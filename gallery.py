@@ -1,5 +1,6 @@
 import tempfile
 import os, json, time, random, hashlib, re, threading, math
+from bisect import bisect_left
 from datetime import datetime
 from pathlib import Path
 from PIL import Image, ImageOps
@@ -44,12 +45,18 @@ def quarter(month):
     return month%12//3
 
 def season_order(photos,ages,month):
-    # Sorteer op seizoen en laatste gebruik. / Sort once per batch. Within the same season prefer the least recently shown.
+    # Sorteer op seizoen en schud daarbinnen. / Sort by season and shuffle within it.
+    # Nieuwe foto's gaan voor. Wat kort geleden te zien was, schuift naar achteren maar niet in vaste volgorde.
+    # Unseen photos come first. Recently shown ones move back, without repeating the previous order.
+    shown=sorted(ages[p['id']] for p in photos if ages.get(p['id']))
+    def turn(p):
+        age=ages.get(p['id'])
+        return 1+bisect_left(shown,age)/len(shown)+random.random()/2 if age else random.random()
     def score(p):
         m=int(p['date'][5:7]) if p['date'] else None
         dist=min(abs(m-month),12-abs(m-month)) if m else 4
         rank=0 if m and quarter(m)==quarter(month) else 1 if dist<=2 else 2 if not m else 3
-        return rank,ages.get(p['id'],0),dist+random.random()*3
+        return rank,turn(p)
     return sorted(photos,key=score)
 
 # Mappen van de NAS of Windows, zonder eigen foto's. / NAS and Windows folders that hold no photos of your own.
@@ -106,26 +113,50 @@ def layouts(n):
                     x+=dx
                 yield pat+str(flip),boxes
 
+# Zo vaak mag een collage uit twee foto's bestaan. / How often a collage may hold just two photos.
+PAIR_CHANCE=.07
+
+def group_size(limit,available,last,loose):
+    """Number of photos for the next collage. With a limit above two, pairs are rare.
+
+    loose: leftover photos still find a place, so they need no collage of their own.
+    """
+    top=min(limit,available)
+    if limit<=2 or top<=2:
+        sizes=list(range(1 if limit<=2 or top==1 else 2,top+1))
+        # Laat geen losse foto over. / Avoid leaving a single photo at the end.
+        choices=[i for i in sizes if i!=last.get('n')] or sizes
+        choices=[i for i in choices if available-i!=1] or choices
+    else:
+        if last and last.get('n')!=2 and available>4 and random.random()<PAIR_CHANCE:return 2
+        sizes=list(range(3,top+1))
+        # Laat geen één of twee foto's over. / Avoid leaving one or two photos behind.
+        choices=[i for i in sizes if available-i not in (1,2)]
+        if not choices:choices=sizes if loose else [i for i in sizes if available-i!=1] or [2]
+        choices=[i for i in choices if i!=last.get('n')] or choices
+    return random.choice(choices) if last else max(choices)
+
 def choose(pool,hist,cfg,last):
     limit=max(cfg['counts'])
-    available=len(cfg.get('_queue',pool))
-    top=min(limit,available)
-    sizes=list(range(1 if limit<=2 or top==1 else 2,top+1))
-    # Prefer different sizes and avoid leaving a single photo at the end.
-    choices=[i for i in sizes if i!=last.get('n')] or sizes
-    balanced=[i for i in choices if available-i!=1] or choices
-    n=max(balanced) if not last else random.choice(balanced)
+    if '_queue' in cfg:
+        if not cfg['_queue']:raise ValueError('empty queue')
+        n=group_size(limit,len(cfg['_queue']),last,cfg.get('gradual'))
+    else:
+        # Maak de ronde af. / Complete a round before drawing again.
+        fresh=[p for p in pool if p['id'] not in hist]
+        if not fresh:
+            hist.clear()
+            fresh=list(pool)
+        n=group_size(limit,len(fresh),last,True)
+        # Een klein restje wordt aangevuld. / A small remainder is topped up below.
+        if limit>2 and len(fresh)<3:n=min(3,len(pool))
     if cfg.get('guest'):
         # Keep the selected order, including photos from the same day.
-        if limit>=3 and available-n==1:
-            n=max(i for i in sizes if available-i!=1)
         group=cfg['_queue'][:n]
         del cfg['_queue'][:n]
         draw=[]
     elif '_queue' in cfg:
         queue=cfg['_queue']
-        if not queue:raise ValueError('empty queue')
-        n=min(n,len(queue))
         group=[]
         while len(group)<n:
             # Houd voorrang voor seizoensfoto’s. / Never skip a seasonal photo in favour of another season for date diversity.
@@ -136,12 +167,7 @@ def choose(pool,hist,cfg,last):
             group.append(queue.pop(j))
         draw=[]
     else:
-        # Maak de ronde af. / Complete a round before drawing again.
-        fresh=[p for p in pool if p['id'] not in hist]
-        if len(fresh)<n:
-            if not fresh:hist.clear()
-            else:n=len(fresh)
-        options=[p for p in pool if p['id'] not in hist]
+        options=fresh
         random.shuffle(options)
         options.sort(key=lambda p:p['id'] in last.get('ids',[]))
         group=[];days=set()
@@ -151,13 +177,13 @@ def choose(pool,hist,cfg,last):
             if len(group)==n:break
         group.extend([p for p in options if p not in group][:n-len(group)])
         draw=list(group)
-        if len(group)<min(sizes):
+        if len(group)<n:
             # Vul aan uit de volgende ronde. / Complete the last frame with distinct images from the next cycle.
             extra=[p for p in pool if p not in group]
             random.shuffle(extra)
             extra.sort(key=lambda p:p['id'] in last.get('ids',[]))
             hist.clear()
-            draw=extra[:min(sizes)-len(group)]
+            draw=extra[:n-len(group)]
             group+=draw
             n=len(group)
     if '_prepare' in cfg:
@@ -235,8 +261,12 @@ def pick_layout(cfg):
     if cfg['layout']!='Afwisselend':return cfg['layout']
     # Gebruik elke lay-out een keer voordat er een terugkomt. / Use every design before repeating one.
     bag=cfg.setdefault('_layouts',[])
-    if not bag:bag.extend(random.sample(list(designs.DESIGNS),len(designs.DESIGNS)))
-    return bag.pop()
+    if not bag:
+        bag.extend(random.sample(list(designs.DESIGNS),len(designs.DESIGNS)))
+        # Nooit twee keer dezelfde achter elkaar. / Never the same one twice in a row.
+        if bag[-1]==cfg.get('_layout'):bag.reverse()
+    cfg['_layout']=bag.pop()
+    return cfg['_layout']
 
 def paint(plan,color,cfg,width=3840,layout=None,seed=None):
     layout=layout or pick_layout(cfg)
