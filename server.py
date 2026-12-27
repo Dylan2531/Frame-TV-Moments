@@ -153,8 +153,209 @@ def verify_slide(path,old):
                 raise ValueError('unexpected image')
 
 
-def refresh(force=False,selection=None,guest_max=None,album_key=None):
-    global state,catalog
+def begin_run(photos,c,month,guest=False):
+    """Everything needed to make a set, one collage at a time."""
+    c=c.copy()
+    last=state['last']
+    if guest:
+        c['_queue']=photos.copy()
+        last={}
+    elif c['seasonal']:
+        c.update(_queue=season_order(photos,state.get('ages',{}),month),_quarter=quarter(month))
+    color,note=palette(c)
+    return dict(c=c,hist=state['history'].copy(),last=last,color=color,note=note,scene=None,used=set(),broken=set(),slides=[])
+
+def finished(run,photos):
+    return len(run['slides'])>=run['c']['amount'] or len(run['used']|run['broken'])>=len(photos)
+
+def next_slide(run,photos,batch,place):
+    """Make one collage and stage it. place gives the final paths of the image and its preview."""
+    c=run['c']
+    if 'kind' in photos[0]:c['_prepare']=lambda group:prepare(group,run['broken'])
+    while not finished(run,photos):
+        changed=0
+        if run['scene']:
+            changed=swap(photos,run['hist'],c,run['scene'],run['last'])
+            if not changed:
+                run['scene']=None
+                continue
+        else:
+            plan,run['last']=choose(photos,run['hist'],c,run['last'])
+            if not plan:continue
+            group=[p for p,_ in plan]
+            run['scene']=dict(photos=group,boxes=[b for _,b in plan],slots=[p['ratio'] for p in group],
+                              left=set(range(len(group))),layout=pick_layout(c),seed=random.getrandbits(32))
+        # Zelfde plekken en zelfde toeval, dus alleen de nieuwe foto's vallen op.
+        # Same places and same randomness, so only the new photos stand out.
+        scene=run['scene']
+        plan=[(dict(p,ratio=slot,shape=p['ratio']),box) for p,slot,box in zip(scene['photos'],scene['slots'],scene['boxes'])]
+        pic=paint(plan,run['color'],c,layout=scene['layout'],seed=scene['seed'])
+        if not c['gradual']:run['scene']=None
+        number=len(run['slides'])+1
+        image,small=place(number)
+        raw=render_bytes(pic,91)
+        batch.add(image,raw)
+        pic.thumbnail((1104,621))
+        preview=render_bytes(pic,86)
+        batch.add(small,preview)
+        run['slides'].append(dict(file=f'frame-{number:03}.jpg',n=len(plan),**(dict(changed=changed) if changed else {}),
+                                  fileHash=hashlib.sha256(raw).hexdigest(),previewHash=hashlib.sha256(preview).hexdigest()))
+        run['used'].update(run['last']['ids'])
+        return
+
+def publish(slides,batch,moves,values,arrived=()):
+    """Replace the current set in one go. moves holds (staged file, final path) for every image."""
+    global state
+    previous={slide['file']:slide for slide in state['slides']}
+    for _,path in moves:
+        if path not in arrived:verify_slide(path,previous.get(path.name))
+    obsolete=[]
+    for old in state['slides'][len(slides):]:
+        if re.fullmatch(r'frame-[0-9]{3}\.jpg',old['file']):
+            for root in (OUT,DATA):
+                path=root/old['file']
+                verify_slide(path,old)
+                obsolete.append(path)
+    newer=dict(values,stamp=time.time(),slides=slides)
+    batch.add(DATA/'state.json',json.dumps(newer).encode())
+    storage.guard(DATA)
+    storage.guard(OUT)
+    for tmp,path in moves:
+        if path not in arrived:tmp.replace(path)
+    for tmp,path in batch.items:
+        if (tmp,path) not in moves:tmp.replace(path)
+    for path in obsolete:path.unlink(missing_ok=True)
+    state=newer
+
+# De volgende reeks komt ruim van tevoren klaar te staan, één collage tegelijk met rust ertussen.
+# The next set is prepared well ahead, one collage at a time with a rest in between.
+QUEUE=storage.QUEUE
+REST=20
+queue=load(QUEUE,None)
+# Pas na een geslaagde controle van de bron. / Only after the source was checked successfully.
+queue_ready=False
+
+def waiting_place(number):
+    # Zelfde schijf als het eindbeeld, zodat klaarzetten en wisselen los van elkaar staan.
+    # Same volume as the final image, so the changeover only renames files.
+    return OUT/f'.next-{number:03}',DATA/f'.next-{number:03}'
+
+def waiting_files():
+    """Each prepared image with its final path and digest."""
+    for number,slide in enumerate(queue['run']['slides'],1):
+        for path,root,key in zip(waiting_place(number),(OUT,DATA),('fileHash','previewHash')):
+            yield path,root/slide['file'],slide[key]
+
+def drop_queue():
+    global queue
+    if queue:
+        for path,_,digest in waiting_files():
+            if storage.intact(path,digest):path.unlink()
+    queue=None
+    QUEUE.unlink(missing_ok=True)
+
+def pack_run(run):
+    c={k:v for k,v in run['c'].items() if k!='_prepare'}
+    if '_queue' in c:c['_queue']=[p['id'] for p in c['_queue']]
+    scene=run['scene'] and dict(run['scene'],photos=[p['id'] for p in run['scene']['photos']],left=sorted(run['scene']['left']))
+    return dict(run,c=c,scene=scene,used=sorted(run['used']),broken=sorted(run['broken']))
+
+def unpack_run(saved):
+    run=json.loads(json.dumps(saved))
+    if '_queue' in run['c']:run['c']['_queue']=[catalog[i] for i in run['c']['_queue']]
+    if run['scene']:run['scene'].update(photos=[catalog[i] for i in run['scene']['photos']],left=set(run['scene']['left']))
+    run.update(used=set(run['used']),broken=set(run['broken']))
+    return run
+
+def plan_queue(photos,c,month,signature,rest,changed):
+    """Keep the prepared collages when they still fit the source and settings, otherwise start over."""
+    global queue,queue_ready
+    # Komen er tijdens het inhalen weer foto's bij, dan gaan die mee in de reeks daarna.
+    # Photos added while catching up join the set after this one.
+    keep=(queue and queue['base']==state['stamp'] and queue['rest']==rest and
+          (queue['signature']==signature or queue['changed'] and set(queue['ids'])<={p['id'] for p in photos}))
+    if not keep:
+        drop_queue()
+        queue=dict(base=state['stamp'],signature=signature,rest=rest,changed=changed,done=False,at=time.time(),
+                   ids=[p['id'] for p in photos],run=pack_run(begin_run(photos,c,month)))
+        save(QUEUE,queue)
+    queue_ready=True
+
+def fill_queue():
+    """Make the next collage of the coming set."""
+    global queue,queue_ready
+    if not queue or queue['done'] or not queue_ready:return
+    # Mislukt het, probeer dan pas na de volgende controle weer. / After a failure, retry only after the next check.
+    queue_ready=False
+    photos=[catalog[i] for i in queue['ids']]
+    run=unpack_run(queue['run'])
+    storage.check_paths()
+    storage.guard(DATA)
+    storage.guard(OUT)
+    batch=storage.Batch()
+    try:
+        next_slide(run,photos,batch,waiting_place)
+        matching=sum(p['id'] in run['used'] and bool(p['date']) and quarter(int(p['date'][5:7]))==queue['rest'][1] for p in photos)
+        filled=dict(queue,at=time.time(),done=finished(run,photos),inSeason=matching,run=pack_run(run))
+        for tmp,path in batch.items:tmp.replace(path)
+        save(QUEUE,filled)
+    finally:batch.close()
+    queue=filled
+    queue_ready=True
+
+def set_due():
+    return time.time()-state['stamp']>=3600*cfg['hours']
+
+def queue_delay():
+    """Seconds until the next collage may be made, None when there is nothing to prepare."""
+    if not queue or queue['done'] or not queue_ready:return None
+    pause=REST
+    if not queue['changed']:
+        # Halverwege de looptijd staat alles klaar. / Everything is ready halfway through the current set.
+        left=queue['run']['c']['amount']-len(queue['run']['slides'])
+        pause=max(REST,(state['stamp']+1800*cfg['hours']-queue['at'])/max(1,left))
+    return min(pause,max(0,queue['at']+pause-time.time()))
+
+def queue_due():
+    delay=queue_delay()
+    return delay is not None and delay<.5
+
+def queue_progress():
+    prepared=queue
+    if not prepared or state.get('guest'):return None
+    return dict(ready=len(prepared['run']['slides']),total=prepared['run']['c']['amount'],done=prepared['done'])
+
+def use_queue():
+    """Show the prepared set. Returns False when it is incomplete or its files were changed."""
+    if not queue or not queue['done'] or queue['base']!=state['stamp']:return False
+    slides=queue['run']['slides']
+    moves=[];arrived=set()
+    for path,target,digest in waiting_files():
+        # Na een onderbroken wissel staat een deel al op zijn plek. / After an interrupted changeover some files are in place already.
+        if storage.intact(target,digest):arrived.add(target)
+        elif not storage.intact(path,digest):
+            drop_queue()
+            return False
+        moves.append((path,target))
+    if not slides:
+        drop_queue()
+        return False
+    run=queue['run']
+    now=time.time()
+    ages=state.get('ages',{}).copy()
+    if run['c']['seasonal']:ages.update((ident,now) for ident in run['used'])
+    batch=storage.Batch()
+    try:
+        publish(slides,batch,moves,dict(guestCloud=False,guestAll=False,guest=[],guestMax=1,ages=ages,inSeason=queue['inSeason'],
+                history=run['hist'],last=run['last'],note=run['note'],signature=queue['signature'],used=len(run['used'])),arrived)
+    finally:batch.close()
+    drop_queue()
+    return True
+
+def refresh(force=False,selection=None,guest_max=None,album_key=None,calm=False):
+    """calm: the periodic check. It never makes a whole set at once while there is still one to show."""
+    global catalog,queue_ready
+    queue_ready=False
     storage.check_paths()
     storage.guard(DATA)
     storage.guard(OUT)
@@ -180,12 +381,14 @@ def refresh(force=False,selection=None,guest_max=None,album_key=None):
                 photos,failed=cloud_photos(clouds)
                 if not photos:raise ValueError('no album available')
         except Exception:
+            # Wat al klaarstaat heeft het album niet nodig. / A prepared set does not need the album.
+            if calm and not guest_cloud and set_due():use_queue()
             status.update(cloud='Album leeg of niet bereikbaar',message='Controleer de openbare link. De vorige reeks blijft staan.',total=0)
             return
         bad=0
         albums=status['albums']
         status['cloud']=f'{len(photos)} foto’s'
-        if failed and state['slides'] and not force and time.time()-state['stamp']<3600*c['hours']:
+        if failed and state['slides'] and not force and (not set_due() or calm and use_queue()):
             catalog={p['id']:p for p in photos}
             # Een storing bij Apple mag de reeks niet halveren. / A hiccup at Apple must not halve the slideshow.
             status.update(message=f'Album niet bereikbaar: {", ".join(failed)}. De vorige reeks blijft staan.',total=len(photos))
@@ -211,89 +414,54 @@ def refresh(force=False,selection=None,guest_max=None,album_key=None):
             return
         photos=[catalog[key] for key in selection]
         c.update(counts=[guest_max],amount=len(photos),seasonal=False,guest=selection)
-    signature=hashlib.sha256(json.dumps([sorted((p['id'],p['date']) for p in photos),c,month if c['seasonal'] or c['season'] else 0],sort_keys=True).encode()).hexdigest()
-    if not force and state.get('signature')==signature and (selection or time.time()-state['stamp']<3600*c['hours']) and all((OUT/s['file']).exists() for s in state['slides']):
-        status['message']=''
-        return
-    hist=state['history'].copy();last=state['last']
-    ages=state.get('ages',{}).copy()
-    if selection:
-        c['_queue']=photos.copy()
-        last={}
-    elif c['seasonal']:
-        c.update(_queue=season_order(photos,ages,month),_quarter=q)
-    color,note=palette(c); slides=[]
-    broken=set()
-    scene=None
-    if 'kind' in photos[0]:c['_prepare']=lambda group:prepare(group,broken)
+    rest=[c,q,month if c['seasonal'] or c['season'] else 0]
+    signature=hashlib.sha256(json.dumps([sorted((p['id'],p['date']) for p in photos),c,rest[2]],sort_keys=True).encode()).hexdigest()
+    current=state.get('signature')==signature
+    if not force and state['slides'] and all((OUT/s['file']).exists() for s in state['slides']):
+        if selection:
+            if current:
+                status['message']=''
+                return
+        elif current or calm:
+            status['message']=''
+            plan_queue(photos,c,month,signature,rest,not current)
+            if not current or set_due():
+                if use_queue():
+                    # Begin meteen rustig aan de reeks daarna. / Start calmly on the set after this one.
+                    plan_queue(photos,c,month,signature,rest,state['signature']!=signature)
+                elif not queue:plan_queue(photos,c,month,signature,rest,not current)
+            return
+    # Een nieuwe reeks op verzoek vervangt ook wat al klaarstond. / A set made on request replaces the prepared one too.
+    drop_queue()
+    run=begin_run(photos,c,month,bool(selection))
     batch=storage.Batch()
-    previous={slide['file']:slide for slide in state['slides']}
-    used=set()
     try:
-        while len(slides)<c['amount'] and len(used|broken)<len(photos):
-            i=len(slides)
-            status['message']=f'Collage {i+1} wordt gemaakt…'
-            changed=0
-            if scene:
-                changed=swap(photos,hist,c,scene,last)
-                status['bad']=bad+len(broken)
-                if not changed:
-                    scene=None
-                    continue
-            else:
-                plan,last=choose(photos,hist,c,last)
-                status['bad']=bad+len(broken)
-                if not plan:continue
-                group=[p for p,_ in plan]
-                scene=dict(photos=group,boxes=[b for _,b in plan],slots=[p['ratio'] for p in group],
-                           left=set(range(len(group))),layout=pick_layout(c),seed=random.getrandbits(32))
-            # Zelfde plekken en zelfde toeval, dus alleen de nieuwe foto's vallen op.
-            # Same places and same randomness, so only the new photos stand out.
-            plan=[(dict(p,ratio=slot,shape=p['ratio']),box) for p,slot,box in zip(scene['photos'],scene['slots'],scene['boxes'])]
-            pic=paint(plan,color,c,layout=scene['layout'],seed=scene['seed'])
-            if not c['gradual']:scene=None
-            filename=f'frame-{i+1:03}.jpg'
-            raw=render_bytes(pic,91)
-            batch.add(OUT/filename,raw)
-            pic.thumbnail((1104,621))
-            preview=render_bytes(pic,86)
-            batch.add(DATA/filename,preview)
-            slides.append(dict(file=filename,n=len(plan),**(dict(changed=changed) if changed else {}),fileHash=hashlib.sha256(raw).hexdigest(),
-                               previewHash=hashlib.sha256(preview).hexdigest()))
-            used.update(last['ids'])
+        while not finished(run,photos):
+            status['message']=f"Collage {len(run['slides'])+1} wordt gemaakt…"
+            next_slide(run,photos,batch,lambda number:(OUT/f'frame-{number:03}.jpg',DATA/f'frame-{number:03}.jpg'))
+            status['bad']=bad+len(run['broken'])
+        slides,used=run['slides'],run['used']
         if not slides:
             status['message']='Geen leesbare foto’s in deze selectie. Bestaande collages blijven staan.'
             return
-        for _,path in batch.items:verify_slide(path,previous.get(path.name))
-        obsolete=[]
-        for old in state['slides'][len(slides):]:
-            if re.fullmatch(r'frame-[0-9]{3}\.jpg',old['file']):
-                for root in (OUT,DATA):
-                    path=root/old['file']
-                    verify_slide(path,old)
-                    obsolete.append(path)
+        ages=state.get('ages',{}).copy()
         if c['seasonal']:
             now=time.time()
             for ident in used:ages[ident]=now
-        if selection:hist,last=state['history'],state['last']
-        newer=dict(guestCloud=guest_cloud,guestAll=whole_album,guest=selection,guestMax=guest_max,
-                   ages=ages,inSeason=len(matching & used),history=hist,last=last,stamp=time.time(),
-                   slides=slides,note=note,signature=signature,used=len(used))
+        hist,last=(state['history'],state['last']) if selection else (run['hist'],run['last'])
+        moves=batch.items.copy()
         if guest_cloud and (not guest_key.exists() or guest_key.read_text()!=album_key):
             batch.add(guest_key,album_key.encode())
-        batch.add(DATA/'state.json',json.dumps(newer).encode())
-        storage.guard(DATA)
-        storage.guard(OUT)
-        for tmp,path in batch.items:tmp.replace(path)
-        for path in obsolete:path.unlink(missing_ok=True)
+        was_guest=state.get('guestCloud')
+        publish(slides,batch,moves,dict(guestCloud=guest_cloud,guestAll=whole_album,guest=selection,guestMax=guest_max,
+                ages=ages,inSeason=len(matching & used),history=hist,last=last,note=run['note'],signature=signature,used=len(used)))
     finally:batch.close()
-    was_guest=state.get('guestCloud')
-    state=newer
     if not guest_cloud:guest_key.unlink(missing_ok=True)
     if storage.options['clearGuest']:
         if guest_cloud:storage.clean('guest',album=photos[0]['album'])
         elif was_guest:storage.clean('guest',clear=True)
     status['message']=''
+    if not selection:plan_queue(photos,c,month,signature,rest,False)
 
 def run_job(job):
     action=job.get('action')
@@ -309,8 +477,11 @@ def run_job(job):
         count_albums()
         if cfg['source']=='icloud' and not cfg['clouds'] and not state.get('guest'):status['message']=album_hint()
         return
+    if action=='queue':
+        fill_queue()
+        return
     storage.maintain()
-    refresh(action in ('make','guest','resume'),job.get('ids'),job.get('guestMax'),job.get('albumKey'))
+    refresh(action in ('make','guest','resume'),job.get('ids'),job.get('guestMax'),job.get('albumKey'),calm=not action)
     if action and not status['message']:
         status['result']='local'
         if tv.config and (action=='sync' or tv.config['automatic']):
@@ -333,12 +504,15 @@ def worker():
     while True:
         with lock:
             job=pending.copy()
-            if not job and time.monotonic()<next_check and tv.config:
-                job=dict(action='poll')
+            now=time.monotonic()
+            if not job and now<next_check:
+                # Laat een wissel op de tv die zo komt voorgaan. / A TV change that is about to happen goes first.
+                if (not tv.config or now<next_tv and tv.wait()>=10) and queue_due():job=dict(action='queue')
+                elif tv.config:job=dict(action='poll')
             # De tv-controle blokkeert de knoppen niet. Een opdracht wacht op de controle.
             # A background TV check never locks the controls. New jobs queue behind it.
             # Albums tellen gebeurt ook op de achtergrond. / Counting albums runs in the background too.
-            status['busy']=job.get('action') not in ('poll','count')
+            status['busy']=job.get('action') not in ('poll','count','queue')
             pending.clear();trigger.clear()
         try:run_job(job)
         except storage.Full:
@@ -349,10 +523,15 @@ def worker():
             status['message']='Verwerking mislukt. '+hint+' '+type(e).__name__
         finally:status['busy']=False
         now=time.monotonic()
-        if job.get('action') not in TV_ACTIONS+('storage','clean','clear','count'):
+        if job.get('action') not in TV_ACTIONS+('storage','clean','clear','count','queue'):
             next_check=now+900
         if job.get('action')=='poll' or next_tv<=now:next_tv=now+tv.wait()
+        if job.get('action')=='queue' and queue and queue['done'] and (queue['changed'] or set_due()):
+            # Hier werd op gewacht, dus toon de reeks meteen. / This set was awaited, so show it right away.
+            next_check=now
         deadline=min(next_check,next_tv) if tv.config else next_check
+        delay=queue_delay()
+        if delay is not None:deadline=min(deadline,now+delay if not tv.config or tv.wait()>=10 else max(now+delay,next_tv))
         trigger.wait(max(0,deadline-now))
 
 def occupied():
@@ -435,7 +614,7 @@ class App(BaseHTTPRequestHandler):
                     ImageOps.exif_transpose(im).convert('RGB').save(buf,'JPEG')
                     return self.respond(buf.getvalue(),'image/jpeg')
             except Exception:return self.respond(code=404)
-        if path=='/state':return self.respond(json.dumps(dict(**tv.public(),**{**status,'busy':occupied()},clouds=[dict(id=i,name=a['name'],photos=counts.get(i)) for i,a in list(library.items())],config=cfg,**{k:v for k,v in state.items() if k not in ('history','last','signature','ages')})).encode(),'application/json')
+        if path=='/state':return self.respond(json.dumps(dict(**tv.public(),**{**status,'busy':occupied()},next=queue_progress(),clouds=[dict(id=i,name=a['name'],photos=counts.get(i)) for i,a in list(library.items())],config=cfg,**{k:v for k,v in state.items() if k not in ('history','last','signature','ages')})).encode(),'application/json')
         if path[1:] in [s['file'] for s in state['slides']]:
             try:return self.respond((DATA/path[1:]).read_bytes(),'image/jpeg')
             except OSError:pass
