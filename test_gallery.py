@@ -617,6 +617,110 @@ with patch.object(icloud,'listing',side_effect=lambda key,kind:albums[key]) as f
     assert s.status['message'].startswith('Kies') and s.state['stamp']==stamp
     s.trigger.clear();s.pending.clear();s.cfg=dict(s.cfg,amount=1,clouds=list(s.library))
 print('Meerdere albums, namen, samenvoegen en verwijderen OK / Several albums OK')
+# De volgende reeks komt rustig vooraf klaar te staan. / The next set is prepared calmly, well ahead.
+s.cfg=dict(g.DEFAULT,amount=6,hours=24,counts=[4])
+local=[dict(p) for p in pool[:80]]
+current_photos=local.copy()
+real_time=g.time.time
+shift=[0.]
+def digests():return [g.hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(g.OUT.glob('frame-*.jpg'))]
+def waiting():return sorted(p.name for root in (g.OUT,g.DATA) for p in root.glob('.next-*'))
+def restart():
+    s.queue=g.load(s.QUEUE,None);s.queue_ready=False;s.catalog={}
+def fill(limit=20):
+    steps=0
+    while s.queue_delay() is not None:
+        assert steps<limit
+        shift[0]+=s.queue_delay()
+        s.run_job(dict(action='queue'));steps+=1
+    return steps
+with patch.object(s,'scan',side_effect=lambda *a,**k:([dict(p) for p in current_photos],[],0)),\
+     patch.object(s.time,'time',side_effect=lambda:real_time()+shift[0]):
+    for seasonal,layout in ((True,'Speels'),(False,'Afwisselend')):
+        s.cfg.update(seasonal=seasonal,layout=layout)
+        s.run_job(dict(action='make'))
+        shown=digests();stamp=s.state['stamp']
+        assert len(shown)==6 and state_now()['next']==dict(ready=0,total=6,done=False)
+        # Twee uur tussen de collages, dus na twaalf uur klaar. / Two hours apart, so ready after twelve hours.
+        assert 7100<s.queue_delay()<=7200
+        shift[0]+=s.queue_delay()
+        s.run_job(dict(action='queue'))
+        assert digests()==shown and s.state['stamp']==stamp and len(waiting())==2 and 7100<s.queue_delay()<=7200
+        # Een herstart gaat verder waar de app was. / A restart continues where the app was.
+        restart();assert s.queue_delay() is None
+        s.run_job({});assert len(s.queue['run']['slides'])==1
+        with patch.object(s,'paint',wraps=g.paint) as painted:
+            assert fill()==5 and painted.call_count==5
+            assert 11.9*3600<s.time.time()-stamp<12.1*3600
+            assert state_now()['next']['done'] and digests()==shown and len(waiting())==12
+            s.run_job({});assert s.state['stamp']==stamp
+            ready=[x['fileHash'] for x in s.queue['run']['slides']]
+            shift[0]+=12.1*3600
+            s.run_job({})
+            # Omschakelen maakt geen enkele collage. / The changeover makes no collage at all.
+            assert painted.call_count==5
+        assert digests()==ready==[x['fileHash'] for x in s.state['slides']] and ready!=shown
+        assert not waiting() and s.state['stamp']>stamp and s.state['signature'] and not s.queue['done']
+        assert all((x.get('changed') is None or 1<=x['changed']<=2) for x in s.state['slides'])
+    # Extra foto's: de reeks blijft staan tot de nieuwe compleet is. / Extra photos: the set stays until the new one is complete.
+    s.run_job(dict(action='queue'));shown=digests();stamp=s.state['stamp']
+    current_photos.extend(dict(p) for p in pool[80:84])
+    s.run_job({})
+    assert s.queue['changed'] and not s.queue['run']['slides'] and not waiting() and digests()==shown and s.queue_delay()<=s.REST
+    s.run_job(dict(action='queue'))
+    current_photos.append(dict(pool[84]))
+    s.run_job({});assert len(s.queue['run']['slides'])==1
+    fill();assert digests()==shown
+    s.run_job({});assert digests()!=shown and s.state['stamp']>stamp and s.queue['changed']
+    # Een verwijderde foto verdwijnt ook uit wat klaarstaat. / A removed photo leaves the prepared set too.
+    s.run_job(dict(action='queue'));gone=s.queue['run']['used'][0]
+    current_photos[:]=[p for p in current_photos if p['id']!=gone]
+    s.run_job({});assert gone not in s.queue['ids'] and not waiting()
+    fill();s.run_job({});assert not s.queue['changed']
+    # Aangepaste bestanden komen nooit op de tv. / Files that were changed never reach the TV.
+    fill();shown=digests();(g.OUT/'.next-002').write_bytes(b'other')
+    shift[0]+=86400
+    s.run_job({});assert digests()==shown and not s.queue['done'] and s.queue_delay()<=s.REST
+    # Onderbroken omschakelen wordt afgemaakt. / An interrupted changeover is completed.
+    fill();ready=[x['fileHash'] for x in s.queue['run']['slides']]
+    for number in (1,2):(g.OUT/f'.next-{number:03}').replace(g.OUT/f'frame-{number:03}.jpg')
+    restart();s.run_job({});assert digests()==ready
+    # Een mislukte collage wacht op de volgende controle. / A failed collage waits for the next check.
+    before=json.dumps(s.queue)
+    with patch.object(s,'paint',side_effect=OSError()):
+        try:s.run_job(dict(action='queue'));raise AssertionError()
+        except OSError:pass
+    assert json.dumps(s.queue)==before and s.queue_delay() is None and not list(g.OUT.glob('.render-*'))
+    s.run_job({});assert s.queue_delay() is not None
+    # Nieuwe instellingen of visite gooien de wachtrij weg. / New settings or guests discard the queue.
+    s.run_job(dict(action='queue'));assert waiting()
+    s.cfg.update(amount=1)
+    s.run_job(dict(action='make'));assert not waiting() and s.queue['run']['c']['amount']==1
+    s.run_job(dict(action='queue'));assert waiting()
+    s.run_job(dict(action='guest',ids=[current_photos[0]['id']]));assert not waiting() and s.queue is None and state_now()['next'] is None
+    s.run_job({});assert s.queue is None
+    s.run_job(dict(action='resume',ids=[]));assert s.queue and not s.state['guest']
+# Ook met iCloud, waar links steeds veranderen en het album kan wegvallen.
+# With iCloud too, where links keep changing and the album may be unreachable.
+g.save(s.ALBUMS,{'a':dict(name='A',key=t)});s.load_library()
+s.cfg=dict(g.DEFAULT,source='icloud',clouds=['a'],amount=3,counts=[3])
+round_=[0]
+def fresh_links(key,kind):
+    round_[0]+=1
+    return [dict(fixture(j,'cloud'),url=str(round_[0])) for j in range(900,940)]
+def expiring(photo):
+    assert photo['url']==str(round_[0])
+    return demo(photo)
+with patch.object(icloud,'listing',side_effect=fresh_links) as listed,patch.object(icloud,'download',side_effect=expiring),\
+     patch.object(s.time,'time',side_effect=lambda:real_time()+shift[0]):
+    s.run_job(dict(action='make'))
+    while not s.queue['done']:
+        s.run_job(dict(action='queue'));s.run_job({})
+    ready=[x['fileHash'] for x in s.queue['run']['slides']]
+    shift[0]+=86400;listed.side_effect=TimeoutError()
+    s.run_job({});assert digests()==ready
+s.drop_queue()
+print('Wachtrij: vooraf maken, omschakelen, herstart en wijzigingen OK / Queue OK')
 # An oversized replacement never touches current output, even after staging starts.
 baseline={p.name:p.read_bytes() for p in g.OUT.glob('*.jpg')}
 disk.configure(dict(disk.DEFAULTS,total=1))
