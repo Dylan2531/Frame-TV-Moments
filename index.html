@@ -63,6 +63,7 @@ nav button{width:44px;padding:0;font-size:21px;line-height:1}
 #status:has(+#stepBar:not([hidden])){margin-bottom:-8px}
 #stepBar,#tvBar{margin:0}
 #tvBar{margin-top:8px}
+#later{margin:-6px 2px 0}
 .busy:before{content:'';display:inline-block;width:12px;height:12px;margin-right:9px;vertical-align:-1px;border:2px solid var(--green);border-right-color:transparent;border-radius:50%;animation:turn 1s linear infinite}
 @keyframes turn{to{transform:rotate(1turn)}}
 @media(prefers-reduced-motion:reduce){.busy:before{animation:none}}
@@ -79,7 +80,7 @@ nav button{width:44px;padding:0;font-size:21px;line-height:1}
 #tv small{margin-top:7px}
 #tvNotice,#feedback{font-size:14px}
 #tvNotice{margin-top:12px}
-#tvNotice:empty,#feedback:empty,#tvResult:empty,#diskResult:empty,#albumResult:empty,#pickResult:empty,#saveResult:empty,#error:empty,#cloudStatus:empty,#seasonInfo:empty,#nextInfo:empty,#diskWarning:empty{display:none}
+#tvNotice:empty,#feedback:empty,#tvResult:empty,#diskResult:empty,#albumResult:empty,#pickResult:empty,#saveResult:empty,#error:empty,#cloudStatus:empty,#seasonInfo:empty,#nextInfo:empty,#later:empty,#diskWarning:empty{display:none}
 footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;font-size:13px;color:var(--soft)}
 footer .actions{gap:0;margin-right:-10px}
 
@@ -204,6 +205,7 @@ progress::-moz-progress-bar{background:#286149}
 <div id="guestBar" class="note" hidden><span id="guestMode">Visitestand actief</span><button id="resume">Normale reeks hervatten</button></div>
 <div role="status" id="status" class="note" aria-live="polite"></div>
 <progress id="stepBar" aria-labelledby="status" hidden></progress>
+<small id="later" role="status"></small>
 <figure id="hero"><p>Je fotomap wordt gelezen…</p></figure>
 <div class="strip" id="strip"></div>
 <div id="remote" hidden>
@@ -411,7 +413,6 @@ const english={
  "Geen verbinding met Frame TV Moments.":"Cannot reach Frame TV Moments.",
  "Kies minstens één aantal.":"Choose at least one photo count.",
  "Opslaan mislukt. Controleer de albums of map en probeer opnieuw.":"Could not save. Check the albums or folder and retry.",
- "De app is nog bezig. Probeer het zo opnieuw.":"The app is still working. Try again in a moment.",
  "Instellingen":"Settings",
  "Voorbeeld":"Preview",
  "Nieuwe foto’s zoeken":"Check for new photos",
@@ -567,8 +568,24 @@ const stepTexts={
  remove:['Oude collages van de tv verwijderen…','Removing old slides from the TV…'],
  interval:['Wisseltijd op de tv instellen…','Setting the interval on the TV…']
 }
-function stepText(){
- const s=data.step
+// Foto's en tv werken los van elkaar en hebben elk hun eigen stap. / Photos and TV work apart and each have their own step.
+const making=()=>data.jobs.some(job=>['make','guest','resume','albums'].includes(job))
+const working=()=>data.busy||data.tvBusy
+// Wat hierna komt, zodat een klik tijdens het werk zichtbaar aankomt. / What comes next, so a click during work is seen to register.
+const waitingTexts={
+ make:['nieuwe reeks maken','make a new slideshow'],guest:['visitereeks maken','make the guest slideshow'],
+ resume:['normale reeks hervatten','resume the normal slideshow'],albums:['reeks bijwerken','update the slideshow'],
+ sync:['nieuwe foto’s zoeken','check for new photos'],tvSync:['reeks naar de tv sturen','send the slideshow to the TV'],
+ storage:['opslaglimieten toepassen','apply storage limits'],clean:['downloads opruimen','clean up downloads'],clear:['downloads wissen','clear downloads'],
+ show:['op de tv tonen','show on the TV'],duration:['wisseltijd instellen','set the interval'],
+ pair:['tv koppelen','pair the TV'],preferences:['tv-instellingen opslaan','save the TV settings'],
+ disconnect:['tv ontkoppelen','unpair the TV'],discover:['tv’s zoeken','look for TVs'],testTV:['verbinding testen','test the connection']
+}
+function waitingText(){
+ const list=data.waiting.map(job=>waitingTexts[job]?.[en?1:0]).filter(Boolean)
+ return list.length?(en?'Next: ':'Hierna: ')+list.join(', ')+'.':''
+}
+function stepText(s=data.busy?data.step:data.tvStep){
  const text=stepTexts[s?.key==='scan'&&s.number?'scanned':s?.key]
  if(!text)return en?'Getting started…':'De app begint zo…'
  let line=text[en?1:0].replace(/[#%@]/g,c=>c==='#'?s.number:c==='%'?s.total:s.name)
@@ -578,8 +595,8 @@ function stepText(){
  if(minutes)line=line.replace(/%$/,'%.')+(en?' No progress for '+minutes+' min. The app moves on by itself or tells you if it failed.':' Al '+minutes+' min geen voortgang. De app gaat vanzelf verder of meldt het als het niet lukt.')
  return line
 }
-function stepBar(id,visible){
- const s=visible&&data.step,bar=el(id)
+function stepBar(id,s){
+ const bar=el(id)
  bar.hidden=!s||s.total<2
  if(!bar.hidden){bar.max=s.total;bar.value=s.number-1}
 }
@@ -710,7 +727,7 @@ async function albumAction(action,options,done){
  el('albumResult').className='';el('albumResult').textContent=doing[action][en?1:0]
  try{
   const r=signedIn(await fetch('/control',{method:'POST',headers:{'X-Frame':'1'},body:JSON.stringify({action,...options})}))
-  if(!r.ok)throw Error(r.status===409?'busy':await r.text())
+  if(!r.ok)throw Error(await r.text())
   // Voor het verversen, zodat een volgende naam blijft staan. / Before refreshing, so a next name is kept.
   if(action==='albumAdd')el('albumForm').reset()
   await update()
@@ -718,8 +735,7 @@ async function albumAction(action,options,done){
   el('albumResult').scrollIntoView({block:'nearest'})
   return true
  }catch(e){
-  const reasons={busy:['De app is nog bezig. Probeer het zo opnieuw.','The app is still working. Try again in a moment.'],
-   name:['Vul een naam in van maximaal 60 tekens.','Enter a name of up to 60 characters.'],
+  const reasons={name:['Vul een naam in van maximaal 60 tekens.','Enter a name of up to 60 characters.'],
    taken:['Je hebt al een album met deze naam.','You already have an album with this name.'],
    known:['Deze albumlink staat al in de lijst.','This album link is already in the list.'],
    full:['Je kunt maximaal 30 albums bewaren.','You can keep up to 30 albums.'],
@@ -828,7 +844,7 @@ async function loadDisk(){
    }
    diskLoaded=true
   }
-  el('diskFields').disabled=data.busy||sending
+  el('diskFields').disabled=!!diskPending||sending
  }catch{el('diskResult').textContent=en?'Cannot read storage.':'Opslag uitlezen mislukt.'}
 }
 el('openDisk').onclick=()=>{
@@ -872,18 +888,23 @@ const tvText={
  interval:['Wisseltijd bevestigd door de tv.','Interval confirmed by TV.'],
  ownInterval:['Wisseltijd ingesteld.','Interval set.']
 }
-function renderTV(busy){
+// Wacht je opdracht op een upload, dan staat dat erbij. / Says so when your command waits for an upload.
+function tvWork(){
+ return stepText(data.tvStep).replace(/%$/,'%.')+(data.waiting.includes(lastAction)?(en?' Your command comes next.':' Daarna is je opdracht aan de beurt.'):'')
+}
+function renderTV(){
  const v=data.television
  el('tvSummary').textContent=data.connected?el('tvState').textContent+': '+el('tvLine').textContent:''
  el('tvSummary').hidden=!data.connected;el('tvIntro').hidden=data.connected
- const msg=v.progress?stepText():tvText[v.notice]?.[en?1:0]||''
- el('tvNotice').textContent=data.connected?msg:''
- stepBar('tvBar',data.connected&&v.progress)
- el('tvResult').textContent=!tvTouched?'':busy?stepText():tvFailure||(lastAction==='disconnect'&&!data.connected?t('Ontkoppeld.'):msg)
+ const receiving=data.connected&&(data.tvBusy||v.progress)
+ el('tvNotice').textContent=!data.connected?'':receiving?stepText(data.tvStep):tvText[v.notice]?.[en?1:0]||''
+ stepBar('tvBar',receiving&&data.tvStep)
+ el('tvResult').textContent=!tvTouched||sending?'':data.tvJobs.includes(lastAction)?tvWork():tvFailure||(lastAction==='disconnect'&&!data.connected?t('Ontkoppeld.'):tvText[data.outcome[lastAction]]?.[en?1:0]||'')
  el('pairedActions').hidden=!data.connected
  pairLabel()
- for(const id of ['testTV','findTV','pairTV','repairTV','disconnectTV'])el(id).disabled=busy
- el('seeCurrent').disabled=busy||!v.current||data.mode!=='art'||!data.slides.some(s=>s.file===v.current)
+ // Alleen wat al loopt kun je niet nog eens vragen. / Only what is running already cannot be asked again.
+ for(const [id,...own] of [['testTV','testTV'],['findTV','discover'],['pairTV','pair','preferences'],['repairTV','pair'],['disconnectTV','disconnect']])el(id).disabled=sending||own.some(job=>data.tvJobs.includes(job))
+ el('seeCurrent').disabled=!v.current||data.mode!=='art'||!data.slides.some(s=>s.file===v.current)
  const select=el('foundTV')
  if(select.dataset.list!==JSON.stringify(v.found)){
   select.dataset.list=JSON.stringify(v.found)
@@ -906,7 +927,7 @@ el('manageTV').onclick=()=>{
  el('tvMore').open=!!data.connected
  pairLabel()
  tvTouched=false;tvFailure=''
- renderTV(data.busy||sending)
+ renderTV()
  el('television').showModal()
 }
 el('closeTV').onclick=()=>el('television').close()
@@ -933,13 +954,14 @@ el('seeCurrent').onclick=()=>{
 
 function controls(){
  if(data.connected===undefined)return
- const guest=!!data.guest?.length,busy=data.busy||sending||saving
+ const guest=!!data.guest?.length,busy=sending||saving
  if(el('disk').open){
-  el('diskFields').disabled=busy||!diskLoaded
-  if(diskPending&&data.busy)el('diskResult').textContent=stepText()
-  if(!busy&&!sending){
+  const pending=data.jobs.includes(diskPending)
+  el('diskFields').disabled=sending||!!diskPending&&pending||!diskLoaded
+  if(pending)el('diskResult').textContent=data.waiting.includes(diskPending)?(en?'This happens as soon as the current work is done. You can close this window.':'Dit gebeurt zodra het huidige werk klaar is. Je kunt dit venster sluiten.'):stepText()
+  else if(!sending){
    if(diskPending){
-    const ok=data.result===diskPending
+    const ok=data.outcome[diskPending]===diskPending
     el('diskResult').textContent=ok?((diskPending==='storage'?(en?'Saved. ':'Opgeslagen. '):'')+(data.removed?bytes(data.removed)+(en?' freed.':' vrijgemaakt.'):diskPending==='storage'?'':t('Er viel niets op te ruimen.'))):(en?'Action failed.':'Actie mislukt.')
     diskPending=''
    }
@@ -950,7 +972,6 @@ function controls(){
  el('guestBar').hidden=el('locked').hidden=!guest
  if(guest)el('guestMode').textContent=t('Visitestand actief')+(data.guestCloud?' · iCloud':'')+' · '+(data.guestMax>1?(en?'collages of up to ':'collages van maximaal ')+data.guestMax+(en?' photos':' foto’s'):(en?'one photo per slide':'één foto per dia'))
  el('fields').disabled=guest||saving
- el('make').disabled=guest||busy
  const modes=en?{art:'In Art Mode',off:'Off',watching:'Someone is watching TV',unknown:'Not reachable right now'}:{art:'In Art Mode',off:'Uit',watching:'Er wordt tv gekeken',unknown:'Nu niet bereikbaar'}
  const v=data.television,linked=data.connected
  el('tvState').textContent=linked?v.name||'TV':t('Nog geen televisie gekoppeld')
@@ -961,11 +982,11 @@ function controls(){
  el('showNow').hidden=!linked
  el('showNow').title=en?'This can turn the TV on and interrupt what is playing.':'Dit kan de tv aanzetten en onderbreekt wat er speelt.'
  el('sync').textContent=linked?t('Nu synchroniseren'):t('Nieuwe foto’s zoeken')
- el('showNow').disabled=busy||!data.canShow||!data.slides.length
- renderTV(busy)
+ el('showNow').disabled=busy||data.tvJobs.includes('show')||!data.canShow||!data.slides.length
+ renderTV()
  el('tv').hidden=!data.connected
  el('durationHint').hidden=data.mode==='art'
- for(const id of ['sync','pick','resume','apply'])el(id).disabled=busy
+ for(const id of ['sync','resume'])el(id).disabled=busy||data.jobs.includes(id)
  el('pick').disabled=busy
  if(el('duration').dataset.saved!==data.duration){
    el('duration').dataset.saved=data.duration
@@ -977,10 +998,10 @@ function controls(){
  el('apply').disabled=busy||data.mode!=='art'||!el('duration').value
  const results=en?{full:'Storage limit reached. Check Storage.',local:'Your slideshow is up to date.'}:
  {full:'Opslaglimiet bereikt. Controleer Opslagbeheer.',local:'Je reeks is bijgewerkt.'}
- el('feedback').textContent=busy?'':failure||(!lastAction?'':lastAction==='sync'&&data.result==='local'&&data.stamp===stampBefore?t('Geen nieuwe foto’s gevonden.'):results[data.result]||'')
+ el('feedback').textContent=busy||data.jobs.includes(lastAction)?'':failure||(!lastAction?'':lastAction==='sync'&&data.outcome.sync==='local'&&data.stamp===stampBefore?t('Geen nieuwe foto’s gevonden.'):results[data.outcome[lastAction]]||'')
 }
 async function control(action,options={}){
- if(sending||data.busy)return false
+ if(sending)return false
  lastAction=action;stampBefore=data.stamp;failure=tvFailure='';tvTouched=el('television').open
  sending=true;controls()
  try{
@@ -991,9 +1012,7 @@ async function control(action,options={}){
  }catch(e){
   if(diskPending){diskPending='';el('diskResult').textContent=en?'Action failed.':'Actie mislukt.'}
   sending=false;controls()
-  const wait=e.message==='409'&&t('De app is nog bezig. Probeer het zo opnieuw.')
-  if(el('television').open){tvFailure=wait||(en?'This is not a local IP address, or the MAC address is incorrect.':'Dit is geen lokaal IP-adres, of het MAC-adres klopt niet.');controls();return}
-  if(wait){if(el('disk').open)el('diskResult').textContent=wait;else if(el('picker').open)el('pickResult').textContent=wait;else{failure=wait;controls()}return}
+  if(el('television').open){tvFailure=(en?'This is not a local IP address, or the MAC address is incorrect.':'Dit is geen lokaal IP-adres, of het MAC-adres klopt niet.');controls();return}
   if(el('picker').open){el('pickResult').textContent=options.link?t('Deze link werkt niet. Kopieer de openbare link van je gedeelde iCloud-album.'):(en?'Request failed. Try again.':'Opdracht mislukt. Probeer opnieuw.');return}
   failure=en?'Request failed. Try again.':'Opdracht mislukt. Probeer opnieuw.';controls()
  }
@@ -1043,7 +1062,7 @@ el('pick').onclick=async()=>{
   el('startGuest').onclick=async()=>{
    const options=source.value==='cloud'?{link:link.value.trim()}:{ids:[...chosen]}
    if(await control('guest',{...options,guestMax:collage.checked?+el('guestMax').value:1}))el('picker').close()
-   else if(!el('pickResult').textContent)el('pickResult').textContent=t('De app is nog bezig. Probeer het zo opnieuw.')
+   else if(!el('pickResult').textContent)el('pickResult').textContent=en?'Request failed. Try again.':'Opdracht mislukt. Probeer opnieuw.'
   }
   el('pickResult').textContent='';count();el('picker').showModal()
  }catch{el('feedback').textContent=en?'No photos available.':'Geen foto’s beschikbaar.'}
@@ -1072,7 +1091,6 @@ async function update(){
  }
  sourceUI()
  el('cloudStatus').textContent=/^\d+ foto’s$/.test(data.cloud)?'':message(data.cloud||'')
- el('make').disabled=data.busy||saving
  dirtyUI()
  const used=data.used||data.total,some=data.slides.length&&used<data.total&&!data.guest?.length
  el('info').textContent=(some?used+(en?' of ':' van ')+data.total:data.slides.length?used:data.total)+(en?' photos':' foto’s')
@@ -1081,7 +1099,8 @@ async function update(){
  el('nextInfo').textContent=!next?'':next.done?(en?'The next slideshow is ready.':'De volgende reeks staat al klaar.')
   :en?'Next slideshow: '+next.ready+' of up to '+next.total+' collages ready.':'Volgende reeks: '+next.ready+' van maximaal '+next.total+' collages klaar.'
  const skipped=data.bad?(en?data.bad+' unreadable files were skipped.':data.bad+' onleesbare bestanden zijn overgeslagen.'):''
- setStatus(data.busy?stepText():message(data.message||'')||skipped,data.busy)
+ setStatus(working()?stepText():message(data.message||'')||skipped,working())
+ el('later').textContent=waitingText()
  const matched=data.config.seasonal&&data.used&&!data.guest?.length
  el('seasonInfo').textContent=matched?(en?'Current slideshow: '+data.inSeason+' from '+t(data.seasonName).toLowerCase()+', '+(data.used-data.inSeason)+' others.':'Huidige reeks: '+data.inSeason+' uit de '+data.seasonName.toLowerCase()+', '+(data.used-data.inSeason)+' andere.'):''
  if(!data.slides.length)showEmpty()
@@ -1114,12 +1133,14 @@ function dirtyUI(){
  el('changed').className=dirty?'open':''
  el('saveBar').className=dirty?'open':''
  el('undo').hidden=!dirty||saving
- el('make').textContent=data.busy?(en?'Working…':'Bezig…'):dirty?t('Opslaan en reeks maken'):t('Nieuwe reeks maken')
+ // Tijdens het maken kun je bijsturen: de app begint dan opnieuw. / You can adjust while it works: the app then starts over.
+ el('make').disabled=saving||sending||!!data.guest?.length||making()&&!dirty
+ el('make').textContent=dirty?t('Opslaan en reeks maken'):making()?(en?'Being made…':'Wordt gemaakt…'):t('Nieuwe reeks maken')
 }
 function setStatus(text,busy=false){
  if(el('status').textContent!==text)el('status').textContent=text
  el('status').className='note '+(busy?'busy':'problem')
- stepBar('stepBar',busy)
+ stepBar('stepBar',busy&&(data.busy?data.step:data.tvStep))
 }
 el('undo').onclick=()=>{
  el('album').value=data.config.album
@@ -1128,7 +1149,7 @@ el('undo').onclick=()=>{
 }
 el('form').oninput=()=>{el('saveResult').textContent='';el('error').textContent='';dirtyUI()}
 el('form').onsubmit=async e=>{
- e.preventDefault();if(saving||!ready||data.busy)return
+ e.preventDefault();if(saving||!ready)return
  const c=collect()
  if(!c.counts.length){el('error').textContent=t('Kies minstens één aantal.');return}
  if(c.source==='icloud'&&!c.clouds.length){el('error').textContent=t('Kies minstens één album.');return}
@@ -1139,7 +1160,7 @@ el('form').onsubmit=async e=>{
   if(!r.ok)throw Error(r.status)
   el('saveResult').textContent=en?'Saved. Your new slideshow is being made.':'Opgeslagen. Je nieuwe reeks wordt gemaakt.'
   if(matchMedia('(max-width:960px)').matches){el('slides').focus({preventScroll:true});el('slides').scrollIntoView()}
- }catch(e){el('error').textContent=e.message==='409'?t('De app is nog bezig. Probeer het zo opnieuw.'):t('Opslaan mislukt. Controleer de albums of map en probeer opnieuw.')}
+ }catch(e){el('error').textContent=t('Opslaan mislukt. Controleer de albums of map en probeer opnieuw.')}
  saving=false;el('fields').disabled=false;await update()
 }
 // Vegen over het voorbeeld / Swipe the preview

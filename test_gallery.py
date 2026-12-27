@@ -161,7 +161,7 @@ assert b'401 Unauthorized' in request('/photos',False)
 assert b'image/jpeg' in request('/thumb/'+ids[0])
 assert b'400 Bad Request' in request('/control',post=json.dumps(dict(action='guest',ids=['bad'])))
 assert b'200 OK' in request('/control',post=json.dumps(dict(action='guest',ids=ids)))
-s.run_job(s.pending.copy());s.pending.clear();s.trigger.clear()
+s.run_job(s.making.jobs[-1].copy());s.making.jobs.clear()
 assert s.state['guest']==ids and [x['n'] for x in s.state['slides']]==[1,1]
 stamp=s.state['stamp'];s.refresh();assert stamp==s.state['stamp']
 assert b'400 Bad Request' in request('/control',post='{"action":"show"}')
@@ -169,7 +169,7 @@ assert b'400 Bad Request' in request('/control',post=json.dumps(dict(action='gue
 selected=[key for key,p in s.catalog.items() if p['ratio']==1][:11]
 assert b'200 OK' in request('/control',post=json.dumps(dict(action='guest',ids=selected,guestMax=5)))
 with patch.object(s,'paint',wraps=g.paint) as rendered:
-    s.run_job(s.pending.copy());s.pending.clear();s.trigger.clear()
+    s.run_job(s.making.jobs[-1].copy());s.making.jobs.clear()
     actual=[photo['id'] for call in rendered.call_args_list for photo,box in call.args[0]]
     assert set(actual)==set(selected) and s.state['used']==11
     fresh=sum(slide.get('changed',slide['n']) for slide in s.state['slides'])
@@ -178,7 +178,7 @@ assert all(2<=slide['n']<=5 for slide in s.state['slides'])
 stamp=s.state['stamp'];s.refresh();assert stamp==s.state['stamp'] and s.state['guestMax']==5
 s.cfg.update(gradual=False)
 s.run_job(dict(action='resume',ids=[]))
-assert not s.state['guest'] and not any('changed' in slide for slide in s.state['slides']) and s.status['result']=='local'
+assert not s.state['guest'] and not any('changed' in slide for slide in s.state['slides']) and s.outcome['resume']=='local'
 import hashlib
 import frame_tv as ft
 from unittest.mock import Mock
@@ -492,7 +492,7 @@ assert [(a['name'],a['key']) for a in s.library.values()]==[('Mijn iCloud-album'
 assert s.cfg['source']=='icloud' and s.cfg['clouds']==list(s.library) and not (g.DATA/'album.key').exists()
 s.load_library();assert len(s.library)==1
 main=s.cfg['clouds'][0]
-s.trigger.clear();s.pending.clear()
+s.making.jobs.clear()
 assert b'200 OK' in request('/make',post=json.dumps(s.cfg))
 assert t.encode() not in request('/state') and b'Mijn iCloud-album' in request('/state')
 with patch.object(icloud,'fetch',side_effect=pages+[buf.getvalue()]):
@@ -503,7 +503,7 @@ with patch.object(icloud,'fetch',side_effect=TimeoutError()):
 print('Seizoen en iCloud OK / season, fallback, cloud pagination, cache, legacy, credential redaction and errors OK')
 
 # A guest album must never replace the normal album credentials.
-s.trigger.clear();s.pending.clear()
+s.making.jobs.clear()
 def guest_request(link):
     return request('/control',post=json.dumps(dict(action='guest',link=link,guestMax=5)))
 assert b'400 Bad Request' in guest_request('https://example.com/album')
@@ -519,7 +519,7 @@ def demo(photo):
 guest_photos=[fixture(i) for i in range(8)]
 s.counts[main]=1
 with patch.object(icloud,'listing',return_value=guest_photos) as fetch,patch.object(icloud,'download',side_effect=demo) as download:
-    s.run_job(s.pending.copy());s.pending.clear();s.trigger.clear()
+    s.run_job(s.making.jobs[-1].copy());s.making.jobs.clear()
     assert fetch.call_args.args[:2]==(old,'guest')
     assert s.state['guestCloud'] and s.state['guestAll'] and s.state['used']==8
     assert len(s.state['slides'])<8 and s.guest_key.read_text()==old
@@ -595,7 +595,7 @@ s.cfg.update(amount=1,counts=[5],seasonal=True,layout='Strak')
 print('Opslaglimieten, selectieve downloads, bronbescherming en opruimen OK')
 # Meerdere albums op naam / Several named albums
 def album(action,**kw):
-    s.trigger.clear();s.pending.clear()
+    s.making.jobs.clear()
     return request('/control',post=json.dumps(dict(action=action,**kw)))
 state_now=lambda:json.loads(request('/state').split(b'\r\n\r\n',1)[1])
 kids='https://www.icloud.com/sharedalbum/#'+old
@@ -604,7 +604,7 @@ for bad,reason in [(dict(name=' ',link=kids),b'name'),(dict(name='mijn ICLOUD-al
     answer=album('albumAdd',**bad)
     assert b'400 Bad Request' in answer and answer.endswith(b'\r\n\r\n'+reason),reason
 assert b'401 Unauthorized' in request('/control',False,json.dumps(dict(action='albumAdd',name='Kids',link=kids)))
-assert b'200 OK' in album('albumAdd',name=' Kids  2026 ',link=kids) and s.pending['action']=='count'
+assert b'200 OK' in album('albumAdd',name=' Kids  2026 ',link=kids) and s.making.jobs[-1]['action']=='count'
 second=next(i for i in s.library if i!=main)
 assert g.load(s.ALBUMS,{})[second]==dict(name='Kids 2026',key=old) and s.cfg['clouds']==[main]
 shared=[dict(fixture(j,'cloud')) for j in (800,801,802)]
@@ -612,17 +612,17 @@ shared=[dict(fixture(j,'cloud')) for j in (800,801,802)]
 albums={t:shared,old:[dict(fixture(803,'cloud')),dict(shared[0],id='f'*64)]}
 stamp=s.state['stamp']
 with patch.object(icloud,'listing',side_effect=lambda key,kind:albums[key]) as fetch,patch.object(icloud,'download',side_effect=demo):
-    s.run_job(s.pending.copy())
+    s.run_job(s.making.jobs[-1].copy())
     assert s.counts[second]==2 and s.state['stamp']==stamp and [c.args[0] for c in fetch.call_args_list]==[old]
     assert {a['name']:a['photos'] for a in state_now()['clouds']}['Kids 2026']==2
-    s.trigger.clear();s.pending.clear()
+    s.making.jobs.clear()
     for wrong in ([],['onbekend'],[main,main],'x'):
         assert b'400 Bad Request' in request('/make',post=json.dumps(dict(s.cfg,clouds=wrong,mix={i:100 for i in wrong if i!=main} if wrong!=[main,main] else {main:100})))
     for wrong in ({},{main:100},{main:60,second:60},{main:100,second:0},{main:50.0,second:50},[50,50]):
         assert b'400 Bad Request' in request('/make',post=json.dumps(dict(s.cfg,clouds=[main,second],mix=wrong)))
     assert b'200 OK' in request('/make',post=json.dumps(dict(s.cfg,amount=16,clouds=[second,main],mix={second:25,main:75})))
     assert s.cfg['clouds']==[main,second] and list(s.cfg['mix'].items())==[(main,75),(second,25)]
-    s.run_job(s.pending.copy())
+    s.run_job(s.making.jobs[-1].copy())
     assert s.status['total']==4 and s.state['used']==4
     # De gedeelde foto telt bij het album dat hem het hardst nodig heeft. / The shared photo counts for the album that needs it most.
     assert state_now()['mixed']=={main:2,second:2} or state_now()['mixed']=={main:3,second:1},state_now()['mixed']
@@ -639,16 +639,16 @@ with patch.object(icloud,'listing',side_effect=lambda key,kind:albums[key]) as f
     albums[old]=kept
     s.refresh();assert s.state['used']==4
     # Verwijderen haalt alleen dat album weg. / Removing takes away that album only.
-    assert b'200 OK' in album('albumRemove',id=second) and s.pending['action']=='albums'
+    assert b'200 OK' in album('albumRemove',id=second) and s.making.jobs[-1]['action']=='albums'
     assert list(s.library)==[main]==s.cfg['clouds'] and s.read_settings()['clouds']==[main] and s.cfg['mix']=={main:100}
-    s.run_job(s.pending.copy())
+    s.run_job(s.making.jobs[-1].copy())
     assert s.state['used']==3 and old.encode() not in s.ALBUMS.read_bytes()
     stamp=s.state['stamp']
-    album('albumRemove',id=main);s.run_job(s.pending.copy())
+    album('albumRemove',id=main);s.run_job(s.making.jobs[-1].copy())
     assert s.state['stamp']==stamp and s.status['message'].startswith('Voeg') and not s.library
-    album('albumAdd',name='Reizen',link='https://photos.icloud.com/shared/album/'+t);s.run_job(s.pending.copy())
+    album('albumAdd',name='Reizen',link='https://photos.icloud.com/shared/album/'+t);s.run_job(s.making.jobs[-1].copy())
     assert s.status['message'].startswith('Kies') and s.state['stamp']==stamp
-    s.trigger.clear();s.pending.clear();s.cfg=s.shared_out(dict(s.cfg,amount=1,clouds=list(s.library)))
+    s.making.jobs.clear();s.cfg=s.shared_out(dict(s.cfg,amount=1,clouds=list(s.library)))
 # Zonder bewaarde verdeling krijgt elk album evenveel. / Without saved shares every album gets the same.
 assert s.shared_out(dict(clouds=['a','b'],mix={}))['mix']==dict(a=50,b=50) and s.shared_out(dict(clouds=[],mix=dict(a=100)))['mix']=={}
 from PIL import ImageDraw
@@ -853,46 +853,171 @@ found,albums,_=g.scan('')
 assert '#zomer' in albums and not {'#recycle','@eaDir','Vakantie'}&set(albums)
 assert {p['path'].parent.name for p in found if p['path'].name=='weg.jpg'}=={'#zomer'}
 print('Prullenbak en systeemmappen overgeslagen / Recycle bin and system folders skipped OK')
-# De tv-controle laat de bediening vrij en verliest geen opdracht. / A slow TV check keeps the controls available.
-import threading
-polling,counting,release,finished=(threading.Event() for _ in range(4))
-jobs=[];stop=threading.Event()
-def pause(timeout=None):
-    if stop.wait(.01):raise SystemExit
-def slow(job):
-    jobs.append(job.get('action'))
-    if jobs[-1]=='poll':
-        polling.set();release.wait(10)
-    if jobs[-1]=='count':
-        counting.set();release.wait(10)
-    if jobs[-1]=='make':finished.set()
-    if jobs[-1]=='sync':
-        assert b'409 Conflict' in request('/control',post='{"action":"sync"}')
-s.pending.clear();s.trigger.clear();s.cfg=g.DEFAULT.copy()
+# Beide werkers lopen los van elkaar en opdrachten wachten netjes. / Both workers run apart and commands wait their turn.
+import threading,time
 state_now=lambda:json.loads(request('/state').split(b'\r\n\r\n',1)[1])
-with patch.object(s.tv,'config',dict(host='192.168.1.55')),patch.object(s,'run_job',side_effect=slow),patch.object(s.trigger,'wait',side_effect=pause):
-    helper=threading.Thread(target=s.worker,daemon=True);helper.start()
-    assert polling.wait(10) and not state_now()['busy']
-    s.state['guest']=[]
-    assert b'200 OK' in request('/make',post=json.dumps(g.DEFAULT))
-    assert state_now()['busy'] and state_now()['step'] is None and 'make' not in jobs
-    assert b'409 Conflict' in request('/make',post=json.dumps(g.DEFAULT))
-    release.set()
-    assert finished.wait(10)
-    # Albums achter elkaar toevoegen kan tijdens het tellen. / Albums can be added back to back while counting.
-    release.clear()
-    while state_now()['busy']:threading.Event().wait(.01)
-    for name,code in (('Een','B12eenalbum'),('Twee','B12tweealbum'),('Drie','B12driealbum')):
-        assert b'200 OK' in request('/control',post=json.dumps(dict(action='albumAdd',name=name,link='https://www.icloud.com/sharedalbum/#'+code)))
-        assert counting.wait(10) and not state_now()['busy']
-    finished.clear()
-    assert b'200 OK' in request('/make',post=json.dumps(g.DEFAULT)) and state_now()['busy']
-    release.set()
-    assert finished.wait(10)
-    # Anders maakt de werker tijdens de volgende test ook een reeks. / Otherwise the worker also renders during the next test.
-    stop.set();helper.join(10)
-    assert not helper.is_alive()
-print('Bediening tijdens tv-controle / Controls during TV check OK')
+def until(check):
+    end=time.monotonic()+20
+    while not check():
+        assert time.monotonic()<end,state_now()
+        time.sleep(.005)
+class Stop(BaseException):pass
+def start(*targets):
+    """Run the workers until close() is called."""
+    ended=[]
+    def quiet(target):
+        try:target()
+        except Stop:pass
+    def pause(wait):
+        def waiting(timeout=None):
+            # Wacht echt, zodat een gemiste opdracht opvalt. / Really wait, so a missed job shows up.
+            end=time.monotonic()+(float('inf') if timeout is None else timeout)
+            while not wait(.01) and time.monotonic()<end:
+                if ended:raise Stop
+            if ended:raise Stop
+        return waiting
+    patches=[patch.object(lane.trigger,'wait',side_effect=pause(lane.trigger.wait)) for lane in (s.making,s.sending)]
+    for change in patches:change.start()
+    threads=[threading.Thread(target=quiet,args=(target,),daemon=True) for target in targets]
+    for thread in threads:thread.start()
+    def close():
+        ended.append(1)
+        for thread in threads:
+            thread.join(20);assert not thread.is_alive()
+        for change in patches:change.stop()
+        s.making.running=s.sending.running=None
+        s.making.stop=False
+    return close
+def control(action,**kw):
+    answer=request('/control',post=json.dumps(dict(action=action,**kw)))
+    assert b'200 OK' in answer,(action,answer)
+def make(**kw):
+    answer=request('/make',post=json.dumps({**g.DEFAULT,**kw}))
+    assert b'200 OK' in answer,answer
+s.making.jobs.clear();s.sending.jobs.clear();s.outcome.clear();s.drop_queue()
+s.cfg=dict(g.DEFAULT,amount=3);s.state.update(guest=[],guestAll=False,guestCloud=False)
+gate=threading.Semaphore(0);painted=[];real_paint=g.paint
+def slow_paint(plan,color,c,**kw):
+    painted.append(c['amount']);assert gate.acquire(timeout=20)
+    return real_paint(plan,color,c,**kw)
+done=[]
+with patch.object(s.tv,'config',{}),patch.object(s,'paint',side_effect=slow_paint),patch.object(s,'queue_due',return_value=False),\
+     patch.object(s,'count_albums',side_effect=lambda skip=():done.append('count')),patch.object(s.storage,'maintain',side_effect=lambda **k:done.append('clean' if k.get('manual') else 'auto') or 0):
+    close=start(s.make_sets,s.serve_tv)
+    until(lambda:s.making.running is None)
+    painted.clear();done.clear();stamp=s.state['stamp'];before=s.state['slides']
+    make(amount=5)
+    until(lambda:painted==[5])
+    # Tijdens het maken blijft alles bereikbaar. / Everything stays available while a set is made.
+    now=state_now()
+    assert now['busy'] and now['jobs']==['make'] and not now['waiting'] and not now['tvBusy'] and now['step']['key']=='collage'
+    assert len(json.loads(request('/photos').split(b'\r\n\r\n',1)[1]))>500 and b'image/jpeg' in request('/'+before[0]['file'])
+    control('clean');control('sync');control('sync')
+    assert state_now()['waiting']==['clean','sync'] and state_now()['jobs']==['make','clean','sync']
+    control('albumAdd',name='Tussendoor',link='https://www.icloud.com/sharedalbum/#B12tussendoor')
+    done.clear();gate.release()
+    # Een nieuw album telt tussen twee collages, opruimen wacht op de reeks. / A new album is counted between two slides, cleaning waits.
+    until(lambda:len(painted)==2)
+    assert done==['count'] and state_now()['waiting']==['clean','sync']
+    # Een nieuwe reeks vervangt de lopende; de tv-opdracht blijft staan. / A new set replaces the current one; the TV sync is kept.
+    make(amount=2)
+    assert state_now()['waiting']==['clean','make'] and s.making.jobs[-1]['push']
+    gate.release()
+    until(lambda:painted==[5,5,2])
+    assert s.state['stamp']==stamp and s.state['slides'] is before and not [p for p in g.OUT.glob('.render-*') if p!=foreign]
+    assert state_now()['outcome']=={'clean':'clean'}
+    for _ in range(9):gate.release()
+    until(lambda:not state_now()['busy'])
+    assert len(s.state['slides'])==2 and state_now()['outcome']=={'clean':'clean','make':'local'} and not s.status['message']
+    # Visite, hervatten en een nieuwe reeks: de laatste keuze telt. / Guests, resume and a new set: the last choice counts.
+    while gate.acquire(blocking=False):pass
+    painted.clear();stamp=s.state['stamp']
+    ids=list(s.catalog)[:3]
+    control('guest',ids=ids);until(lambda:len(painted)==1)
+    make(amount=1);gate.release()
+    until(lambda:len(painted)==2);gate.release()
+    until(lambda:not state_now()['busy'])
+    assert not s.state['guest'] and len(s.state['slides'])==1 and 'guest' not in state_now()['outcome']
+    # Een mislukte opdracht houdt de volgende niet tegen. / A failed job does not hold up the next one.
+    with patch.object(s,'refresh',side_effect=OSError()):
+        control('sync');until(lambda:not state_now()['busy'])
+        assert 'mislukt' in state_now()['message'] and 'sync' not in state_now()['outcome']
+    with patch.object(s.storage,'maintain',side_effect=OSError()):
+        control('clean');until(lambda:not state_now()['busy']);assert 'clean' not in state_now()['outcome']
+    close()
+for ident in [i for i,a in s.library.items() if a['name']=='Tussendoor']:control('albumRemove',id=ident)
+# Een album verwijderen terwijl een andere keuze nog loopt. / Removing an album while another choice is still running.
+for running,expected in ((None,'albums'),('make','albums'),('resume','resume'),('guest',None)):
+    s.making.jobs.clear();s.making.running=running and dict(action=running)
+    with patch.dict(s.library,{'x':dict(name='X',key='key-x')}):
+        s.cfg=dict(g.DEFAULT,source='icloud',clouds=['x'],mix={'x':100})
+        control('albumRemove',id='x')
+    assert [j['action'] for j in s.making.jobs]==([expected] if expected else []),(running,s.making.jobs)
+    assert s.making.stop==bool(expected and running)
+    s.making.stop=False
+s.making.jobs.clear();s.making.running=None;s.load_library();s.cfg=dict(g.DEFAULT,amount=4)
+print('Opdrachten tijdens het maken van een reeks OK / Commands while a set is made OK')
+# Een lange upload maakt ruimte voor opdrachten en voor een nieuwere reeks. / A long upload makes way for commands and a newer set.
+class FakeTV:
+    """Remembers what it receives, and holds every upload until it is let through."""
+    token=pin='x'
+    def __init__(self):self.images={};self.shown='';self.log=[];self.gate=threading.Semaphore(0);self.waiting=0
+    def open(self):pass
+    def close(self):pass
+    def get_artmode(self):return 'on'
+    def available(self):return [dict(content_id=c) for c in list(self.images)]
+    def get_current(self):return dict(content_id=self.shown)
+    def upload(self,raw):
+        self.waiting+=1;assert self.gate.acquire(timeout=20);self.waiting-=1
+        cid=f'MY_{len(self.log)}';self.images[cid]=raw;self.log.append('upload');return cid
+    def get_thumbnail(self,cid):return cid.encode()
+    def delete(self,cid):del self.images[cid];self.log.append('delete');return True
+    def select_image(self,cid,show):self.shown=cid;self.log.append('show')
+    def rotation(self,key,value,shuffle):self.log.append('duration');return dict(value=str(value))
+box=FakeTV()
+linked=dict(id='tweede',host='192.168.1.55',name='Tv',mac='',automatic=True,shuffle=False,shuffled=False,duration='15min',driver='tv',token='x',pin='x')
+s.cfg=dict(g.DEFAULT,amount=4,counts=[1]);s.refresh(True);s.outcome.clear()
+with patch.object(s.tv,'config',linked),patch.object(ft,'save'),patch.object(ft,'device',return_value=('tweede','on')),patch.object(ft,'channel',return_value=box),\
+     patch.object(ft.time,'sleep'),patch.object(s,'queue_due',return_value=False):
+    registry=g.DATA/'tv-art-tweede.json'
+    with patch.object(ft,'save',side_effect=lambda path,data:g.save(path,data) if path==registry else None):
+        s.tv.next_sync=float('inf');s.tv.next_change=0
+        close=start(s.make_sets,s.serve_tv)
+        until(lambda:not state_now()['busy'])
+        control('sync')
+        until(lambda:box.waiting)
+        now=state_now()
+        # De fotokant is vrij terwijl de tv nog ontvangt. / The photo side is free while the TV is still receiving.
+        assert not now['busy'] and now['tvBusy'] and now['tvJobs']==['sync'] and now['tvStep']['key']=='upload' and now['step'] is None
+        assert now['outcome']=={'sync':'local'}
+        control('duration',duration='5min')
+        assert state_now()['waiting']==['duration']
+        box.gate.release()
+        until(lambda:'duration' in state_now()['outcome'])
+        assert state_now()['outcome']['duration']=='interval' and s.tv.config['duration']=='5min'
+        assert box.log==['upload','duration'],box.log
+        until(lambda:box.waiting)
+        # Een nieuwe reeks tijdens de upload: de rest van de oude gaat niet meer mee. / A new set during the upload: the rest of the old one is skipped.
+        old_set=s.state['slides'];make(amount=3,counts=[1])
+        until(lambda:s.state['slides'] is not old_set)
+        control('show')
+        assert 'show' in state_now()['waiting']+state_now()['tvJobs']
+        for _ in range(20):box.gate.release()
+        until(lambda:not state_now()['tvBusy'] and not state_now()['busy'])
+        assert box.log.count('upload')==2+3 and 'show' in box.log and s.tv.notice=='sent',(box.log,s.tv.notice)
+        assert sorted(g.hashlib.sha256(raw).hexdigest() for raw in box.images.values())==sorted(x['fileHash'] for x in s.state['slides'])
+        close()
+        # Een hervatte opdracht zet de tv niet opnieuw aan. / A resumed command does not turn the TV on again.
+        with patch.object(ft,'device',return_value=('tweede','standby')),patch.object(ft,'wake') as waking,patch.dict(s.tv.config,mac='021234567890'):
+            s.operate_tv('show',dict(action='show',again=True));waking.assert_not_called()
+s.sending.jobs.clear();s.making.jobs.clear();s.cfg=g.DEFAULT.copy()
+# Onderbroken tonen gaat voor op de nieuwe upload. / An interrupted show outranks the new upload.
+def interrupted(*a):
+    s.sending.add(dict(action='sync'));raise ft.Paused()
+with patch.object(s.tv,'run',side_effect=interrupted):s.operate_tv('show',dict(action='show'))
+assert s.sending.jobs==[dict(action='show',again=True)]
+s.sending.jobs.clear()
+print('Opdrachten tijdens een tv-upload OK / Commands during a TV upload OK')
 # De app meldt welke stap loopt. / The app reports the current step.
 steps=[]
 def follow(key,number=0,total=0,name=''):steps.append((key,number,total,name))

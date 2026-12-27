@@ -59,9 +59,13 @@ def inventory(art):
     if not isinstance(items,list):raise ValueError('inventory')
     return {item['content_id'] for item in items}
 
+class Paused(Exception):
+    """The upload makes way for something else and continues later."""
+
 class Television:
     # De server vult dit in om te tonen wat er gebeurt. / The server sets this to show what is going on.
     report=staticmethod(lambda key,number=0,total=0:None)
+    pause=staticmethod(lambda:False)
 
     def __init__(self):
         self.config=load(CONFIG,{})
@@ -256,6 +260,7 @@ class Television:
             cid=next((key for key,rec in registry.items()
                       if key in live and rec['digest']==digest),None)
             if cid is None:
+                if self.pause():raise Paused()
                 raw=(OUT/name).read_bytes()
                 if hashlib.sha256(raw).hexdigest()!=digest:raise ValueError()
                 self.report('upload',index+1,len(desired))
@@ -343,10 +348,12 @@ class Television:
         self.current=''
         self.mode='unknown'
         show=action=='show'
+        # Een hervatte opdracht zet de tv niet nog eens aan. / A resumed command does not turn the TV on again.
+        rouse=show and not job.get('again')
         self.report('connect')
         try:power=self.power(self.config)
         except (OSError,http.client.HTTPException):power='unreachable'
-        if power!='on' and show and power in ('off','standby','unreachable'):
+        if power!='on' and rouse and power in ('off','standby','unreachable'):
             if not self.config['mac']:
                 self.notice='mac'
                 return
@@ -366,7 +373,7 @@ class Television:
             if art.pin!=self.config.get('pin') or art.token!=self.config.get('token'):
                 self.persist(pin=art.pin,token=art.token)
             mode=art.get_artmode()
-            if show and mode=='off':
+            if rouse and mode=='off':
                 self.report('artMode')
                 art.set_artmode(True)
                 for _ in range(10):
