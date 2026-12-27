@@ -6,12 +6,60 @@ from urllib.parse import parse_qs,urlsplit
 import frame_tv
 tv=frame_tv.Television()
 catalog={}
-pending={}
 TV_ACTIONS=('show','duration','pair','preferences','disconnect','discover','testTV','poll')
 
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 
 lock=threading.Lock()
+# Bezet zolang bestanden van plaats wisselen. / Held while a new set replaces the files.
+publishing=threading.Lock()
+
+class Lane:
+    """Jobs for one background worker, in order of arrival. Change jobs and running only while holding lock."""
+    def __init__(self):
+        self.jobs=[]
+        self.running=None
+        self.stop=False
+        self.trigger=threading.Event()
+
+    def add(self,job):
+        # Een nieuwe opdracht van dezelfde soort vervangt de vorige. / A new job of the same kind replaces the last one.
+        self.jobs=[j for j in self.jobs if j['action']!=job['action']]+[job]
+        self.trigger.set()
+
+    def names(self):
+        """Running and waiting jobs that somebody asked for, or that make a set."""
+        running=self.running
+        return [j.get('action') for j in ([running] if running is not None else [])+self.jobs if j.get('action') not in BACKGROUND]
+
+# Foto's en collages lopen los van de tv, zodat een lange upload niets ophoudt.
+# Photos and collages run apart from the TV, so a long upload holds up nothing.
+making,sending=Lane(),Lane()
+BACKGROUND=('count','queue','poll')
+# Opdrachten die bepalen welke reeks er komt. De laatste telt. / Jobs that decide which set is made. The last one counts.
+SETS=('make','guest','resume','albums')
+# Uitkomst per opdracht, zodat de pagina weet hoe die afliep. / Result per job, so the page knows how it ended.
+outcome={}
+
+class Superseded(Exception):
+    """A newer request makes the current work pointless."""
+
+def upcoming():
+    """The requested set that is still being made or waiting."""
+    return next((j for j in (*reversed(making.jobs),making.running or {}) if j.get('action') in SETS),{})
+
+def order(job):
+    """Hand a job to the right worker. Call this while holding lock."""
+    outcome.pop(job['action'],None)
+    if job['action'] in TV_ACTIONS:return sending.add(job)
+    if job['action'] in SETS:
+        current=making.running or {}
+        # Nieuwe foto's naar de tv sturen blijft staan als opdracht. / A requested TV sync is still carried out.
+        if any(j.get('action')=='sync' or j.get('push') for j in [current,*making.jobs]):job['push']=True
+        making.jobs=[j for j in making.jobs if j['action'] not in (*SETS,'sync')]
+        if making.running is not None and current.get('action') not in ('storage','clean','clear'):making.stop=True
+    making.add(job)
+
 state=load(DATA/'state.json',dict(last={},stamp=0,slides=[],note=''))
 # Gedeelde albums op naam. De link is geheim en gaat nooit naar de browser. / Named shared albums. Links never reach the browser.
 ALBUMS=DATA/'albums.json'
@@ -70,11 +118,13 @@ def change_albums(d):
     if action=='albumAdd':return dict(action='count')
     if action=='albumRemove':
         counts.pop(ident,None)
+        soon=upcoming().get('action')
         if ident in cfg['clouds']:
             cfg=shared_out({**cfg,'clouds':[i for i in cfg['clouds'] if i!=ident]})
             save(DATA/'settings.json',cfg)
             # Haal de foto's ook uit de reeks. / Take its photos out of the slideshow too.
-            if cfg['source']=='icloud' and not state.get('guest'):return dict(action='albums')
+            if cfg['source']=='icloud' and soon=='resume':return dict(action='resume',ids=[])
+            if cfg['source']=='icloud' and soon!='guest' and not state.get('guest'):return dict(action='albums')
 
 def shared_out(values):
     """Give every chosen album a percentage. Without one for each, they share equally."""
@@ -95,12 +145,15 @@ def count_albums(skip=()):
 def cloud_photos(shares):
     """Combine albums. A photo that is in several albums counts once."""
     lists={};failed=[]
+    # Een album kan intussen gewijzigd of verwijderd worden. / An album may be renamed or removed meanwhile.
+    albums=library.copy()
+    shares={i:n for i,n in shares.items() if i in albums}
     for number,ident in enumerate(shares,1):
-        step('album',number,len(shares),library[ident]['name'])
-        try:lists[ident]=icloud.listing(library[ident]['key'],'cloud')
+        step('album',number,len(shares),albums[ident]['name'])
+        try:lists[ident]=icloud.listing(albums[ident]['key'],'cloud')
         except Exception:
             counts[ident]=-1
-            failed.append(library[ident]['name'])
+            failed.append(albums[ident]['name'])
             continue
         counts[ident]=len(lists[ident])
     photos={}
@@ -121,18 +174,22 @@ def read_settings():
 
 load_library()
 cfg=read_settings()
-status=dict(result='',busy=False,step=None,message='',total=0,bad=0,albums=[])
-trigger=threading.Event()
+status=dict(step=None,tvStep=None,message='',total=0,bad=0,albums=[])
 
 def step(key,number=0,total=0,name=''):
-    """Tell the interface what the worker is doing now. The texts are in stepTexts in index.html."""
+    """Tell the interface what is being done with the photos now. The texts are in stepTexts in index.html."""
+    if making.stop:raise Superseded()
     status['step']=dict(key=key,number=number,total=total,name=name,at=time.monotonic())
 
-def public_step():
+def tv_step(key,number=0,total=0,name=''):
+    """The same for the TV, which may be busy at the same time."""
+    status['tvStep']=dict(key=key,number=number,total=total,name=name,at=time.monotonic())
+tv.report=tv_step
+
+def public_step(which):
     """The current step and how many seconds ago it last moved."""
-    now=status['step']
+    now=status[which]
     if now:return dict({k:v for k,v in now.items() if k!='at'},age=int(time.monotonic()-now['at']))
-tv.report=step
 
 guest_key=DATA/'guest-album.key'
 thumb_slots=threading.BoundedSemaphore(2)
@@ -325,12 +382,13 @@ def publish(slides,batch,moves,values,arrived=()):
     batch.add(DATA/'state.json',json.dumps(newer).encode())
     storage.guard(DATA)
     storage.guard(OUT)
-    for tmp,path in moves:
-        if path not in arrived:tmp.replace(path)
-    for tmp,path in batch.items:
-        if (tmp,path) not in moves:tmp.replace(path)
-    for path in obsolete:path.unlink(missing_ok=True)
-    state=newer
+    with publishing:
+        for tmp,path in moves:
+            if path not in arrived:tmp.replace(path)
+        for tmp,path in batch.items:
+            if (tmp,path) not in moves:tmp.replace(path)
+        for path in obsolete:path.unlink(missing_ok=True)
+        state=newer
 
 # De volgende reeks komt ruim van tevoren klaar te staan, één collage tegelijk met rust ertussen.
 # The next set is prepared well ahead, one collage at a time with a rest in between.
@@ -470,12 +528,12 @@ def refresh(force=False,selection=None,guest_max=None,album_key=None,calm=False)
     guest_cloud=bool(album_key)
     whole_album=guest_cloud and not selection
     guest_max=(guest_max or 1) if selection or guest_cloud else 1
-    catalog={}
     c=cfg.copy()
     clouds,mix=c.pop('clouds'),c.pop('mix')
     failed=[]
     if guest_cloud or c['source']=='icloud':
         if not guest_cloud and not clouds:
+            catalog={}
             status.update(message=album_hint(),cloud='Nog geen album gekozen',total=0)
             return
         status.update(cloud='Bezig met verbinden')
@@ -488,7 +546,9 @@ def refresh(force=False,selection=None,guest_max=None,album_key=None,calm=False)
                 # Bij één album valt er niets te verdelen. / A single album leaves nothing to divide.
                 if len(clouds)>1 and not selection:c['mix']=mix
                 if not photos:raise ValueError('no album available')
+        except Superseded:raise
         except Exception:
+            catalog={}
             # Wat al klaarstaat heeft het album niet nodig. / A prepared set does not need the album.
             if calm and not guest_cloud and set_due():use_queue()
             status.update(cloud='Album leeg of niet bereikbaar',message='Controleer de openbare link. De vorige reeks blijft staan.',total=0)
@@ -549,6 +609,7 @@ def refresh(force=False,selection=None,guest_max=None,album_key=None,calm=False)
     batch=storage.Batch()
     try:
         while not finished(run):
+            count_between()
             next_slide(run,photos,batch,lambda number:(OUT/f'frame-{number:03}.jpg',DATA/f'frame-{number:03}.jpg'))
             status['bad']=bad+len(run['broken'])
         slides,used=run['slides'],run['used']
@@ -571,13 +632,20 @@ def refresh(force=False,selection=None,guest_max=None,album_key=None,calm=False)
     status['message']=''
     if not selection:plan_queue(photos,c,month,signature,rest,False)
 
+def count_between():
+    """Count a newly added album right away instead of after the whole set."""
+    with lock:
+        waiting=[j for j in making.jobs if j['action']=='count']
+        for job in waiting:making.jobs.remove(job)
+    if waiting:count_albums()
+
 def run_job(job):
     action=job.get('action')
     if action in ('storage','clean','clear'):
         step('clean')
         if action=='storage':storage.configure(job['options'])
-        removed=storage.maintain(manual=action!='storage',clear=action=='clear')
-        status.update(result=action,removed=removed)
+        status['removed']=storage.maintain(manual=action!='storage',clear=action=='clear')
+        outcome[action]=action
         return
     if action in TV_ACTIONS:
         operate_tv(action,job)
@@ -593,59 +661,102 @@ def run_job(job):
     storage.maintain()
     refresh(action in ('make','guest','resume'),job.get('ids'),job.get('guestMax'),job.get('albumKey'),calm=not action)
     if action and not status['message']:
-        status['result']='local'
-        if tv.config and (action=='sync' or tv.config['automatic']):
-            operate_tv('sync',job)
+        outcome[action]='local'
+        if tv.config and (action=='sync' or job.get('push') or tv.config['automatic']):
+            with lock:sending.add(dict(action='sync'))
     count_albums(skip=cfg['clouds'] if cfg['source']=='icloud' and not state.get('guest') else ())
 
 def operate_tv(action,job):
-    try:
-        if action!='poll':status['result']=''
-        tv.run(action,state['slides'],job)
+    slides=state['slides']
+    # Tussen twee uploads gaat een nieuwe opdracht voor, en een nieuwere reeks ook.
+    # Between two uploads a new command goes first, and so does a newer set.
+    tv.pause=lambda:bool(sending.jobs) or state['slides'] is not slides
+    again=False
+    try:tv.run(action,slides,job)
+    except frame_tv.Paused:again=True
     except Exception as e:
-        # Een tv die uitstaat is geen storing. / A TV that is off is not a fault.
-        if action!='poll' or tv.progress:log_error(e)
-        tv.mode='unknown'
-        if action!='poll' or tv.progress:tv.notice='failed'
+        # Vervangt een nieuwe reeks net de bestanden, dan is dit geen storing. / Not a fault when a new set is just replacing the files.
+        with publishing:again=action in ('sync','show','poll') and state['slides'] is not slides
+        if not again:
+            # Een tv die uitstaat is geen storing. / A TV that is off is not a fault.
+            if action!='poll' or tv.progress:log_error(e)
+            tv.mode='unknown'
+            if action!='poll' or tv.progress:tv.notice='failed'
     finally:tv.progress=''
+    if not again:
+        # Een hervatte upload mag deze melding niet overschrijven. / A resumed upload must not overwrite this message.
+        if action not in ('sync','poll'):outcome[action]=tv.notice
+        return
+    if action=='poll':tv.next_sync=0
+    else:
+        with lock:
+            # Ga verder waar de upload was. / Continue where the upload was.
+            waiting={j['action'] for j in sending.jobs}
+            if 'show' not in waiting and (action=='show' or 'sync' not in waiting):
+                # Tonen stuurt de reeks ook mee. / Showing sends the set as well.
+                sending.jobs=[j for j in sending.jobs if j['action']!='sync']
+                sending.add(dict(job,action=action,again=True))
 
-def worker():
-    next_check=next_tv=0
+def make_sets():
+    """Background worker for photos, collages and storage."""
+    next_check=0
     while True:
         with lock:
-            job=pending.copy()
-            now=time.monotonic()
-            if not job and now<next_check:
-                # Laat een wissel op de tv die zo komt voorgaan. / A TV change that is about to happen goes first.
-                if (not tv.config or now<next_tv and tv.wait()>=10) and queue_due():job=dict(action='queue')
-                elif tv.config:job=dict(action='poll')
-            # De tv-controle blokkeert de knoppen niet. Een opdracht wacht op de controle.
-            # A background TV check never locks the controls. New jobs queue behind it.
-            # Albums tellen gebeurt ook op de achtergrond. / Counting albums runs in the background too.
-            status['busy']=job.get('action') not in ('poll','count','queue')
-            pending.clear();trigger.clear()
-        try:run_job(job)
-        except storage.Full:
-            status.update(result='full',message='Opslaglimiet bereikt. De vorige reeks blijft staan.')
-        except Exception as e:
-            log_error(e)
-            hint='Controleer fotomappen en schrijfrechten.' if isinstance(e,PermissionError) else 'Details staan in het Docker-logboek.'
-            status['message']='Verwerking mislukt. '+hint+' '+type(e).__name__
-        finally:status.update(busy=False,step=None)
-        now=time.monotonic()
-        if job.get('action') not in TV_ACTIONS+('storage','clean','clear','count','queue'):
-            next_check=now+900
-        if job.get('action')=='poll' or next_tv<=now:next_tv=now+tv.wait()
-        if job.get('action')=='queue' and queue and queue['done'] and (queue['changed'] or set_due()):
-            # Hier werd op gewacht, dus toon de reeks meteen. / This set was awaited, so show it right away.
-            next_check=now
-        deadline=min(next_check,next_tv) if tv.config else next_check
+            making.stop=False
+            if making.jobs:job=making.jobs.pop(0)
+            elif time.monotonic()>=next_check:job={}
+            else:job=dict(action='queue') if queue_due() else None
+            making.running=job
+            # Wachten er nog opdrachten, dan gaat de werker straks meteen door. / With more jobs waiting, the worker carries on at once.
+            if not making.jobs:making.trigger.clear()
+        if job is not None:
+            action=job.get('action')
+            try:run_job(job)
+            except Superseded:pass
+            except storage.Full:
+                outcome[action]='full'
+                status['message']='Opslaglimiet bereikt. De vorige reeks blijft staan.'
+            except Exception as e:
+                log_error(e)
+                hint='Controleer fotomappen en schrijfrechten.' if isinstance(e,PermissionError) else 'Details staan in het Docker-logboek.'
+                status['message']='Verwerking mislukt. '+hint+' '+type(e).__name__
+            with lock:
+                making.running=None
+                status['step']=None
+            if action not in ('storage','clean','clear','count','queue'):next_check=time.monotonic()+900
+            if action=='queue' and queue and queue['done'] and (queue['changed'] or set_due()):
+                # Hier werd op gewacht, dus toon de reeks meteen. / This set was awaited, so show it right away.
+                next_check=0
+        deadline=max(0,next_check-time.monotonic())
         delay=queue_delay()
-        if delay is not None:deadline=min(deadline,now+delay if not tv.config or tv.wait()>=10 else max(now+delay,next_tv))
-        trigger.wait(max(0,deadline-now))
+        making.trigger.wait(deadline if delay is None else min(deadline,delay))
 
-def occupied():
-    return status['busy'] or (trigger.is_set() and pending.get('action')!='count')
+def serve_tv():
+    """Background worker for everything on the TV."""
+    next_look=0
+    while True:
+        with lock:
+            if sending.jobs:job=sending.jobs.pop(0)
+            else:job=dict(action='poll') if tv.config and time.monotonic()>=next_look else None
+            sending.running=job
+            # Wachten er nog opdrachten, dan gaat de werker straks meteen door. / With more jobs waiting, the worker carries on at once.
+            if not sending.jobs:sending.trigger.clear()
+        if job is not None:
+            operate_tv(job['action'],job)
+            with lock:
+                sending.running=None
+                status['tvStep']=None
+            next_look=time.monotonic()+tv.wait()
+        sending.trigger.wait(max(0,next_look-time.monotonic()) if tv.config else None)
+
+def activity():
+    """What runs and waits, for the interface."""
+    with lock:
+        photos,screen=making.names(),sending.names()
+        waiting=[j['action'] for j in making.jobs if j['action'] not in BACKGROUND]
+        waiting+=['tvSync' if j['action']=='sync' else j['action'] for j in sending.jobs]
+        return dict(busy=bool(photos),tvBusy=bool(screen),jobs=photos,tvJobs=screen,waiting=waiting,outcome=outcome.copy(),
+                    **{**status,'step':public_step('step'),'tvStep':public_step('tvStep')})
 
 def require(condition):
     if not condition:raise ValueError()
@@ -697,7 +808,7 @@ class App(BaseHTTPRequestHandler):
         if result=='ok':return self.go('/',self.cookie())
         self.go('/login?error='+result)
     def do_GET(self):
-        if self.path=='/health' and self.client_address[0]=='127.0.0.1' and worker_thread.is_alive():
+        if self.path=='/health' and self.client_address[0]=='127.0.0.1' and all(t.is_alive() for t in workers):
             return self.respond(b'ok')
         path=urlsplit(self.path).path
         if path in PUBLIC:return self.respond(Path(path[1:]).read_bytes(),PUBLIC[path])
@@ -727,7 +838,7 @@ class App(BaseHTTPRequestHandler):
                     ImageOps.exif_transpose(im).convert('RGB').save(buf,'JPEG')
                     return self.respond(buf.getvalue(),'image/jpeg')
             except Exception:return self.respond(code=404)
-        if path=='/state':return self.respond(json.dumps(dict(**tv.public(),**{**status,'busy':occupied(),'step':public_step()},next=queue_progress(),clouds=[dict(id=i,name=a['name'],photos=counts.get(i)) for i,a in list(library.items())],config=cfg,**{k:v for k,v in state.items() if k not in ('history','last','signature','ages')})).encode(),'application/json')
+        if path=='/state':return self.respond(json.dumps(dict(**tv.public(),**activity(),next=queue_progress(),clouds=[dict(id=i,name=a['name'],photos=counts.get(i)) for i,a in list(library.items())],config=cfg,**{k:v for k,v in state.items() if k not in ('history','last','signature','ages')})).encode(),'application/json')
         if path[1:] in [s['file'] for s in state['slides']]:
             try:return self.respond((DATA/path[1:]).read_bytes(),'image/jpeg')
             except OSError:pass
@@ -739,18 +850,18 @@ class App(BaseHTTPRequestHandler):
         if self.path=='/logout' and self.headers.get('X-Frame')=='1':
             return self.respond(b'ok',headers=[self.cookie(clear=True)])
         if self.path not in ('/make','/control') or self.headers.get('X-Frame')!='1':return self.respond(code=403)
+        try:
+            size=int(self.headers['Content-Length'])
+            require(0<size<8192)
+            d=json.loads(self.rfile.read(size))
+        except Exception:return self.respond(code=400)
         with lock:
-            if occupied():return self.respond(code=409)
             try:
-                size=int(self.headers['Content-Length'])
-                if not 0<size<8192:raise ValueError()
-                d=json.loads(self.rfile.read(size))
                 if self.path=='/control':
                     action=d['action']
                     if action in ('albumAdd','albumRename','albumRemove'):
                         job=change_albums(d)
-                        if job:
-                            pending.update(job);status.update(result='');trigger.set()
+                        if job:order(job)
                         return self.respond(b'ok')
                     require(action in ('sync','guest','resume','storage','clean','clear')+TV_ACTIONS and action!='poll')
                     if action=='show':require(state['slides'])
@@ -763,6 +874,7 @@ class App(BaseHTTPRequestHandler):
                         storage.validate(d['options'])
                         job.update(options=d['options'])
                     if action=='guest':
+                        soon=upcoming()
                         link=d.get('link','').strip()
                         ids=d.get('ids',[])
                         require(isinstance(ids,list) and len(ids)<=60 and len(set(ids))==len(ids))
@@ -771,7 +883,9 @@ class App(BaseHTTPRequestHandler):
                             job['albumKey']=icloud.token(link)
                         else:
                             require(all(k in catalog for k in ids))
-                            if state.get('guestCloud'):job['albumKey']=guest_key.read_text()
+                            # Een visitealbum dat nog wordt klaargezet telt ook. / A guest album still in the making counts too.
+                            if soon.get('action')=='guest' and soon.get('albumKey'):job['albumKey']=soon['albumKey']
+                            elif soon.get('action')!='guest' and state.get('guestCloud'):job['albumKey']=guest_key.read_text()
                             else:require(ids)
                         maximum=d.get('guestMax',1)
                         require(type(maximum)==int and 1<=maximum<=6)
@@ -780,7 +894,8 @@ class App(BaseHTTPRequestHandler):
                     if action=='duration':
                         require(d['duration'] in {**frame_tv.INTERVALS,**frame_tv.OWN_INTERVALS})
                         job.update(duration=d['duration'])
-                    pending.update(job);status.update(result='',message='');trigger.set()
+                    if action not in TV_ACTIONS:status['message']=''
+                    order(job)
                     return self.respond(b'ok')
                 require(not state.get('guest'))
                 validate(d)
@@ -789,10 +904,10 @@ class App(BaseHTTPRequestHandler):
                 d['mix']={i:d['mix'][i] for i in d['clouds']}
             except Refused as e:return self.respond(str(e).encode(),code=400)
             except Exception:return self.respond(code=400)
-            save(DATA/'settings.json',d);cfg=d;pending.update(action='make');status.update(result='');trigger.set()
+            save(DATA/'settings.json',d);cfg=d;order(dict(action='make',ids=[]))
         self.respond(b'ok')
 def main(listener):
-    global worker_thread
+    global workers
     from socketserver import BaseServer
     class LocalHTTP(ThreadingHTTPServer):
         def __init__(self):
@@ -815,8 +930,8 @@ def main(listener):
     sessions.start(password)
     if not os.access(SRC,os.R_OK|os.X_OK):
         raise SystemExit('Geen leestoegang tot photos / Cannot read photos')
-    worker_thread=threading.Thread(target=worker,daemon=True)
-    worker_thread.start()
+    workers=[threading.Thread(target=target,daemon=True) for target in (make_sets,serve_tv)]
+    for thread in workers:thread.start()
     LocalHTTP().serve_forever()
 
 if __name__=='__main__':

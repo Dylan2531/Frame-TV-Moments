@@ -2,6 +2,12 @@
 
 ## 1.2 · develop
 
+### De app blijft bruikbaar tijdens het werk / The app stays usable while it works
+
+- Collages maken en collages naar de tv sturen zijn nu twee aparte achtergrondtaken. Ze kunnen tegelijk lopen en houden de knoppen niet meer tegen. Een opdracht die moet wachten, staat onder de voortgang bij **Hierna**. / Making slides and sending them to the TV are now two separate background tasks. They can run at the same time and no longer lock the controls. A command that has to wait is listed under the progress as **Next**.
+- Wijzig je de instellingen terwijl er een reeks wordt gemaakt, dan stopt de app daarmee en begint hij met je nieuwe keuze. De huidige reeks blijft staan tot de nieuwe klaar is. / If you change the settings while a set is being made, the app stops and starts on your new choice. The current set stays until the new one is ready.
+- Een lange upload maakt na het lopende beeld plaats voor een tv-opdracht, zoals een andere wisseltijd, en gaat daarna verder waar hij was. / A long upload makes way for a TV command, such as another interval, after the current image and then continues where it was.
+
 ### Nieuwe foto's eerst / New photos first
 
 - Voeg je foto's toe aan een gekozen album of map, dan gaan die voor in de eerstvolgende reeks, ook als ze niet van dit seizoen zijn. Passen ze niet allemaal, dan komt de rest in de reeks daarna. Meng je albums, dan houdt elk album zijn deel. Een album dat je voor het eerst kiest, geldt niet in zijn geheel als nieuw. / Photos you add to a chosen album or folder come first in the next set, also when they are not from this season. If they do not all fit, the rest follow in the set after that. When mixing albums, each album keeps its share. An album you choose for the first time does not count as new as a whole.

@@ -162,6 +162,8 @@ const assert=require('node:assert/strict')
    await page.click('#make')
    assert.equal((await response).status(),200)
    await page.waitForSelector('#saveResult:not(:empty)')
+   // Tijdens het maken blijft de rest bruikbaar / Everything else stays available while a set is made
+   for(const id of ['#pick','#manageTV','#openDisk','#hours'])assert(await page.locator(id).isEnabled(),id)
    if(width<=960)assert(await page.evaluate(()=>document.querySelector('#hero').getBoundingClientRect().top<innerHeight))
    await page.reload()
    await page.waitForSelector('#make:enabled')
