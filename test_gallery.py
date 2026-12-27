@@ -56,6 +56,8 @@ mix=dict(g.DEFAULT,layout='Afwisselend')
 with patch.object(designs,'paint') as drawn:
     for _ in designs.DESIGNS:g.paint([(pool[0],None)],'white',mix)
     assert sorted(c.args[0] for c in drawn.call_args_list)==sorted(designs.DESIGNS)
+row=[g.pick_layout(mix) for _ in range(600)]
+assert all(a!=b for a,b in zip(row,row[1:])) and set(row)==set(designs.DESIGNS)
 # Een of twee foto's wisselen, de rest blijft op zijn plek. / One or two photos change, the rest stays put.
 # De volgorde van bestanden verschilt per systeem, dus kies foto's op vorm. / File order differs per system, so pick by shape.
 square=[p for p in pool if p['ratio']==1]
