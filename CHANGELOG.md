@@ -2,6 +2,10 @@
 
 ## 1.2 · develop
 
+### Duidelijke uitleg en installatie / Clear introduction and installation
+
+- De GitHub-pagina legt uit waar de app voor is en wat hij kan, met voorbeelden van collages en schermen. De [installatiehandleiding](INSTALL.md) gaat stap voor stap van een lege map naar de eerste collage op je tv. Alles over dagelijks gebruik staat apart in [Gebruiken](docs/gebruik.md). Nederlands en Engels hebben elk eigen pagina's. / The GitHub page explains what the app is for and what it can do, with sample collages and screens. The [installation guide](INSTALL.en.md) goes step by step from an empty folder to the first collage on your TV. Everyday use has its own page, [Using the app](docs/usage.md). Dutch and English each have their own pages.
+
 ### Eigen pagina voor instellingen / Settings on their own page
 
 - Bovenin wissel je tussen **Fotoreeks** en **Instellingen**. De instellingen zijn verdeeld in Foto's, Collage, Wisselen, Televisie, Opslag en App. Je televisie en opslag openen niet meer in een venster. Uitloggen, installeren en de taal staan bij App. / Switch between **Slideshow** and **Settings** at the top. Settings are divided into Photos, Collage, Rotation, TV, Storage and App. Your TV and storage no longer open in a window. Signing out, installing and the language are under App.
@@ -89,7 +93,7 @@
 ### Inloggen en telefoon-app / Sign-in and phone app
 
 - Een eigen inlogpagina vervangt het browservenster. Je vult alleen het wachtwoord in en blijft 90 dagen ingelogd. Uitloggen staat onder de fotoreeks. / A sign-in page replaces the browser prompt. Enter only the password and stay signed in for 90 days. Sign out below the slideshow.
-- Zet de app op het beginscherm van je telefoon. [Android vereist HTTPS voor een volledige installatie](INSTALL.md#inloggen-en-op-je-telefoon-zetten). / Add the app to your phone's home screen. Full installation on Android requires HTTPS.
+- Zet de app op het beginscherm van je telefoon. [Android vereist HTTPS voor een volledige installatie](INSTALL.md#7-op-je-telefoon-zetten). / Add the app to your phone's home screen. Full installation on Android requires HTTPS.
 - `compose.https.yaml` geeft de app via Tailscale een HTTPS-adres. Daarna verschijnt **App installeren** onder de fotoreeks. / `compose.https.yaml` gives the app an HTTPS address through Tailscale. **Install app** then appears below the slideshow.
 - Scripts die HTTP Basic gebruikten, moeten nu aanmelden via `/login`. / Scripts that used HTTP Basic must now sign in through `/login`.
 
