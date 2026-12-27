@@ -61,7 +61,8 @@ nav button{width:44px;padding:0;font-size:21px;line-height:1}
 .note{font-size:14px;background:var(--tint);border-radius:10px;padding:11px 14px}
 .note:empty{display:none}
 #status:has(+#stepBar:not([hidden])){margin-bottom:-8px}
-#stepBar{margin:0}
+#stepBar,#tvBar{margin:0}
+#tvBar{margin-top:8px}
 .busy:before{content:'';display:inline-block;width:12px;height:12px;margin-right:9px;vertical-align:-1px;border:2px solid var(--green);border-right-color:transparent;border-radius:50%;animation:turn 1s linear infinite}
 @keyframes turn{to{transform:rotate(1turn)}}
 @media(prefers-reduced-motion:reduce){.busy:before{animation:none}}
@@ -204,6 +205,7 @@ progress::-moz-progress-bar{background:#286149}
 <div class="head"><div><h3 id="tvState"></h3><small id="tvLine"></small></div>
 <div class="actions"><button id="showNow" class="primary" disabled>Nu tonen op tv</button><button id="manageTV">Mijn televisie</button></div></div>
 <p role="status" id="tvNotice"></p>
+<progress id="tvBar" aria-labelledby="tvNotice" hidden></progress>
 <div id="tv" hidden><label for="duration">Wisseltijd op de tv</label>
 <div class="actions"><select id="duration"><option value="">Kies een tijd</option><option value="30s">30 sec</option><option value="1min">1 min</option><option value="3min">3 min</option><option value="5min">5 min</option><option value="15min">15 min</option><option value="1h">1 uur</option><option value="12h">12 uur</option><option value="1d">1 dag</option><option value="7d">7 dagen</option></select><button id="apply">Toepassen</button></div>
 <small id="durationHint">Zet de tv in Art Mode om de wisseltijd aan te passen.</small>
@@ -560,7 +562,17 @@ function stepText(){
  const s=data.step
  const text=stepTexts[s?.key==='scan'&&s.number?'scanned':s?.key]
  if(!text)return en?'Getting started…':'De app begint zo…'
- return text[en?1:0].replace(/[#%@]/g,c=>c==='#'?s.number:c==='%'?s.total:s.name)
+ let line=text[en?1:0].replace(/[#%@]/g,c=>c==='#'?s.number:c==='%'?s.total:s.name)
+ if(s.total>1)line=line.replace(/…$/,' · '+Math.floor((s.number-1)/s.total*100)+'%')
+ // Een stap die lang stilstaat, moet je kunnen zien. / A step that stands still for long must be visible.
+ const minutes=Math.floor(s.age/60)
+ if(minutes)line=line.replace(/%$/,'%.')+(en?' No progress for '+minutes+' min. The app moves on by itself or tells you if it failed.':' Al '+minutes+' min geen voortgang. De app gaat vanzelf verder of meldt het als het niet lukt.')
+ return line
+}
+function stepBar(id,visible){
+ const s=visible&&data.step,bar=el(id)
+ bar.hidden=!s||s.total<2
+ if(!bar.hidden){bar.max=s.total;bar.value=s.number-1}
 }
 function sourceUI(){
  if(!data)return
@@ -798,8 +810,9 @@ function renderTV(busy){
  const v=data.television
  el('tvSummary').textContent=data.connected?el('tvState').textContent+': '+el('tvLine').textContent:''
  el('tvSummary').hidden=!data.connected;el('tvIntro').hidden=data.connected
- const msg=v.progress?(en?'Uploading ':'Uploaden ')+v.progress:tvText[v.notice]?.[en?1:0]||''
+ const msg=v.progress?stepText():tvText[v.notice]?.[en?1:0]||''
  el('tvNotice').textContent=data.connected?msg:''
+ stepBar('tvBar',data.connected&&v.progress)
  el('tvResult').textContent=!tvTouched?'':busy?stepText():tvFailure||(lastAction==='disconnect'&&!data.connected?t('Ontkoppeld.'):msg)
  el('pairedActions').hidden=!data.connected
  pairLabel()
@@ -1039,9 +1052,7 @@ function dirtyUI(){
 function setStatus(text,busy=false){
  if(el('status').textContent!==text)el('status').textContent=text
  el('status').className='note '+(busy?'busy':'problem')
- const s=busy&&data.step
- el('stepBar').hidden=!s||s.total<2
- if(s&&s.total>1){el('stepBar').max=s.total;el('stepBar').value=s.number-1}
+ stepBar('stepBar',busy)
 }
 el('undo').onclick=()=>{
  el('album').value=data.config.album
