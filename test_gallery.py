@@ -751,6 +751,30 @@ with patch.object(s,'scan',side_effect=lambda *a,**k:([dict(p) for p in current_
     s.run_job(dict(action='guest',ids=[current_photos[0]['id']]));assert not waiting() and s.queue is None and state_now()['next'] is None
     s.run_job({});assert s.queue is None
     s.run_job(dict(action='resume',ids=[]));assert s.queue and not s.state['guest']
+    # Nieuwe foto's gaan voor, ook buiten het seizoen. / New photos come first, also outside the season.
+    s.state['ages']={}
+    s.ARRIVALS.unlink(missing_ok=True);s.arrivals=dict(known={},new=[])
+    month=s.datetime.now().month
+    off=f'2020-{(month+5)%12+1:02}-10';now_=f'2020-{month:02}-10'
+    base=[dict(p,date=now_) for p in pool[100:300]]
+    added=[dict(p,date=off) for p in pool[300:320]]
+    for seasonal in (True,False):
+        current_photos[:]=base
+        s.cfg=dict(g.DEFAULT,amount=3,counts=[4],seasonal=seasonal,album=str(seasonal))
+        s.run_job(dict(action='make'));assert not s.arrivals['new']
+        current_photos[:]=base+added
+        s.run_job({});assert len(s.arrivals['new'])==20
+        restart();s.arrivals=g.load(s.ARRIVALS,None);s.run_job({})
+        fill();s.run_job({})
+        ids={p['id'] for p in added};shown_ids=set(s.state['ages'])
+        first_used=shown_ids&ids
+        assert first_used and s.state['used']==len(first_used),(s.state['used'],len(first_used))
+        # De rest volgt in de volgende reeks, daarna is alles weer gewoon. / The rest follow, then everything is normal again.
+        for _ in range(9):
+            fill();shift[0]+=86400;s.run_job({})
+        assert ids<=set(s.state['ages']) and not s.newcomers(current_photos)
+        s.run_job({});assert not s.arrivals['new']
+        added=[dict(p,date=off) for p in pool[320:340]]
 # Ook met iCloud, waar links steeds veranderen en het album kan wegvallen.
 # With iCloud too, where links keep changing and the album may be unreachable.
 g.save(s.ALBUMS,{'a':dict(name='A',key=t)});s.load_library()
@@ -797,6 +821,13 @@ with patch.object(icloud,'listing',side_effect=pair) as listed,patch.object(iclo
     listed.side_effect=pair;s.run_job({});s.run_job(dict(action='queue'));assert waiting()
     s.cfg=dict(s.cfg,mix=dict(a=20,b=80))
     s.run_job({});assert not waiting() and s.queue['run']['c']['mix']==dict(a=20,b=80)
+def shared_photo(j,group):return dict(fixture(j,'cloud'),group=group,twins=[])
+s.state['ages']={};s.arrivals=dict(known={},new=[])
+s.note_arrivals([shared_photo(1,'a'),shared_photo(2,'a')],['a','b']);assert not s.arrivals['new']
+# Een ander album met dezelfde foto levert niets nieuws op, een eerste keuze evenmin.
+# Another album with the same photo brings nothing new, nor does an album chosen for the first time.
+s.note_arrivals([shared_photo(1,'b'),shared_photo(5,'c')],['b','c']);assert not s.arrivals['new']
+s.note_arrivals([shared_photo(1,'a'),shared_photo(3,'b')],['a','b']);assert s.arrivals['new']==['3']
 s.drop_queue()
 print('Wachtrij: vooraf maken, omschakelen, herstart en wijzigingen OK / Queue OK')
 # An oversized replacement never touches current output, even after staging starts.
