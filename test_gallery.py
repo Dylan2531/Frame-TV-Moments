@@ -393,7 +393,25 @@ for maximum in range(1,7):
         plan,previous=g.choose(pool,{},dict(g.DEFAULT,counts=[maximum]),previous)
         sizes.append(len(plan))
     assert max(sizes)==maximum and min(sizes)>=(1 if maximum<=2 else 2)
-    if maximum>1:assert all(a!=b for a,b in zip(sizes,sizes[1:]))
+    # Bij hooguit drie foto's blijft drie de norm. / With at most three photos, three stays the norm.
+    if maximum in (2,4,5,6):assert all(a!=b for a,b in zip(sizes,sizes[1:]))
+# Collages met twee foto's blijven zeldzaam. / Collages of two photos stay rare.
+for maximum in range(3,7):
+    for queued in (True,False):
+        config=dict(g.DEFAULT,counts=[maximum]);history={};recent={};sizes=[]
+        for _ in range(1000):
+            if queued:config['_queue']=pool[:60]
+            plan,recent=g.choose(pool[:60],history,config,recent)
+            sizes.append(len(plan))
+        assert 0<sizes.count(2)<=110 and (2,2) not in zip(sizes,sizes[1:]),(maximum,queued,sizes.count(2))
+# Een klein album komt helemaal aan bod, zonder losse foto. / A small album is used up, without a lone photo.
+for total in range(3,30):
+    for maximum in range(3,7):
+        config=dict(g.DEFAULT,counts=[maximum],gradual=False,_queue=pool[:total]);recent={};sizes=[]
+        while config['_queue']:
+            plan,recent=g.choose(pool[:total],{},config,recent)
+            sizes.append(len(plan))
+        assert sum(sizes)==total and min(sizes)>=2
 plan,_=g.choose(picks,{},dict(g.DEFAULT,counts=[4],_queue=ordered[:4],_quarter=0),{})
 assert len(plan)==4 and sum(p['id'] in ('1','2','3') for p,b in plan)==3
 assert {g.quarter(i) for i in [12,1,2]}=={0}

@@ -469,8 +469,7 @@ function rangeHint(){
  if(!max)return
  // Bij één foto per dia valt er niets te bewaren. / With one photo per slide there is nothing to keep.
  el('gradualRow').hidden=max===1
- const min=max===2?1:2
- el('rangeHint').textContent=max===1?(en?'One photo per slide.':'Eén foto per dia.'):(en?'Varies between '+min+' and '+max+' photos.':'Wisselt tussen '+min+' en '+max+' foto’s.')
+ el('rangeHint').textContent=max===1?(en?'One photo per slide.':'Eén foto per dia.'):max===2?(en?'Varies between 1 and 2 photos.':'Wisselt tussen 1 en 2 foto’s.'):max===3?(en?'Usually 3 photos, now and then 2.':'Meestal 3 foto’s, af en toe 2.'):(en?'Usually 3 to '+max+' photos, now and then 2.':'Meestal 3 tot '+max+' foto’s, af en toe 2.')
 }
 el('counts').onchange=rangeHint
 function translate(){
