@@ -30,7 +30,7 @@ GitHub bouwt en test bij elke wijziging op `main` een image voor Intel en ARM: `
 ### Rechtstreeks vanaf een openbaar iCloud-album
 Maak in Apple Foto’s een apart gedeeld album, bijvoorbeeld Frame TV. Schakel in de albumdetails de openbare website in of kies de openbare weblink die zonder Apple-login in een privévenster te bekijken is. Een privé-uitnodiging of tijdelijke link naar losse foto's is hiervoor ongeschikt. Iedereen met de openbare link kan meekijken. Plak de link uitsluitend in de eigen beveiligde beheeromgeving. Gebruik bij voorkeur HTTPS via je eigen reverse proxy, want de ingebouwde HTTP-server versleutelt het verkeer niet.
 
-Kies Fotobron → Gedeelde albums → Album toevoegen. Geef het album een naam, bijvoorbeeld Kids of Alle reizen, en plak de link. Vink daarna één of meer albums aan en klik op Opslaan en reeks maken. Bij meer dan één album bepaal je met de schuifjes welk deel van de foto's uit elk album komt. Op 0% doet een album niet mee. Een foto komt hooguit één keer in een reeks, dus een klein album kan zijn deel niet altijd halen. De andere albums vullen dan aan. Via Albums beheren wijzig je de naam of verwijder je een album. Is een van de gekozen albums tijdelijk onbereikbaar, dan blijft de vorige reeks staan tot de ingestelde tijd voor een nieuwe reeks om is. Ondersteunde vormen zijn photos.icloud.com/shared/album/… en www.icloud.com/sharedalbum/#… . De NAS heeft internet nodig, geen Mac of Apple-wachtwoord. De eerste download kan lang duren. Elke 15 minuten wordt opnieuw gekeken. De Apple-koppeling gebruikt ongedocumenteerde interfaces. Live werking is nog te testen. Een leeg of onbereikbaar album behoudt de laatste reeks, ook na intrekken van een link. Opslagbeheer regelt de bewaartermijn van downloads.
+Kies Instellingen → Foto’s → Fotobron → Gedeelde albums → Album toevoegen. Geef het album een naam, bijvoorbeeld Kids of Alle reizen, en plak de link. Vink daarna één of meer albums aan en klik op Opslaan en reeks maken. Bij meer dan één album bepaal je met de schuifjes welk deel van de foto's uit elk album komt. Op 0% doet een album niet mee. Een foto komt hooguit één keer in een reeks, dus een klein album kan zijn deel niet altijd halen. De andere albums vullen dan aan. Via Albums beheren wijzig je de naam of verwijder je een album. Is een van de gekozen albums tijdelijk onbereikbaar, dan blijft de vorige reeks staan tot de ingestelde tijd voor een nieuwe reeks om is. Ondersteunde vormen zijn photos.icloud.com/shared/album/… en www.icloud.com/sharedalbum/#… . De NAS heeft internet nodig, geen Mac of Apple-wachtwoord. De eerste download kan lang duren. Elke 15 minuten wordt opnieuw gekeken. De Apple-koppeling gebruikt ongedocumenteerde interfaces. Live werking is nog te testen. Een leeg of onbereikbaar album behoudt de laatste reeks, ook na intrekken van een link. Opslagbeheer regelt de bewaartermijn van downloads.
 
 ### Gedeeld album van een Android-toestel
 Open het album in Google Foto’s, kies Delen en maak of kopieer de link. Kies in de app bij Album toevoegen voor Android (Google Foto’s) en plak de link. Ondersteunde vormen zijn photos.app.goo.gl/… en photos.google.com/share/…?key=… . Een Google-account is niet nodig, maar delen via een link moet aanstaan. Iedereen met de link kan het album bekijken. Mengen, seizoenen en visite werken hetzelfde als bij iCloud. Video’s worden overgeslagen. Google biedt hiervoor geen officiële koppeling, dus een wijziging bij Google kan een update van de app vereisen.
@@ -58,7 +58,7 @@ Gebruik Docker met Compose v2 of nieuwer. Bouw vanuit de uitgepakte develop-map.
 
 4. Open http://IP-VAN-DE-NAS:8787 en log in met je eigen wachtwoord. De ingebouwde webserver gebruikt HTTP zonder versleuteling. Gebruik alleen op een afgeschermd, vertrouwd netwerk, liefst achter een HTTPS-proxy. Zet geen poort open naar internet. Bescherm .env en de mappen met privéfoto's. De app heeft geen toegang tot Docker of Apple-inloggegevens nodig.
 5. Kies de fotobron. **Gedeelde albums** is de standaard bij een nieuwe installatie. Voeg een album toe met een naam en de openbare link. Voor lokaal gebruik kies je **Map op de NAS** en zet je foto's in `photos`.
-6. Kies het maximum en de stijl. Klik op **Opslaan en reeks maken**. Controleer de voorvertoning en open een JPEG in `output` voordat je de tv koppelt. De voorvertoning toont de gegenereerde reeks. De tv-status staat bij **Mijn televisie**.
+6. Kies het maximum en de stijl. Klik op **Opslaan en reeks maken**. Controleer de voorvertoning en open een JPEG in `output` voordat je de tv koppelt. De voorvertoning toont de gegenereerde reeks. De tv-status staat bij je fotoreeks. Koppelen doe je bij **Instellingen → Televisie**.
 
 ## Inloggen en op je telefoon zetten
 
@@ -85,7 +85,7 @@ Bewaar `tailscale/state` bij updates en deel die map niet. Een andere HTTPS-prox
 
 ## Opslagbeheer
 
-Open **Opslagbeheer** onder de fotoreeks. De limieten staan bij **Limieten en opruimen instellen**. De webapp meet de logische bestandsgrootte in `data` en `output`. De vrije ruimte is de kleinste vrije ruimte die de container voor deze mappen ziet. Een NAS-quota, snapshots en de werkelijke schijfruimte kunnen hiervan afwijken.
+Open **Instellingen → Opslag**. De limieten staan bij **Limieten en opruimen instellen**. De webapp meet de logische bestandsgrootte in `data` en `output`. De vrije ruimte is de kleinste vrije ruimte die de container voor deze mappen ziet. Een NAS-quota, snapshots en de werkelijke schijfruimte kunnen hiervan afwijken.
 
 | Instelling | Standaard | Werking |
 |---|---:|---|
@@ -175,7 +175,7 @@ docker compose logs --tail 50
 ```
 
 4. Open `http://NAS-IP:8787`, sign in with your password and choose NL or EN. Plain HTTP does not encrypt credentials or photos. Use a private trusted network, preferably behind an HTTPS reverse proxy. Do not forward the port to the internet. Keep .env, data and photos private.
-5. Paste the public shared album link, or choose the local NAS folder and place images in `photos`. Saving regenerates the slides immediately. Check a 3840 × 2160 JPEG in output before connecting the TV. The preview shows generated slides. Check the TV status under **My TV**. Health checks verify the local server and worker. If startup fails, check credentials, directory permissions and port 8787.
+5. Paste the public shared album link, or choose the local NAS folder and place images in `photos`. Saving regenerates the slides immediately. Check a 3840 × 2160 JPEG in output before connecting the TV. The preview shows generated slides. Check the TV status on the slideshow page. Pair under **Settings → TV**. Health checks verify the local server and worker. If startup fails, check credentials, directory permissions and port 8787.
 
 ### Sign in and add to your phone
 

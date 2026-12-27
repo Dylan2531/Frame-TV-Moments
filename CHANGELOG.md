@@ -2,6 +2,11 @@
 
 ## 1.2 · develop
 
+### Eigen pagina voor instellingen / Settings on their own page
+
+- Bovenin wissel je tussen **Fotoreeks** en **Instellingen**. De instellingen zijn verdeeld in Foto's, Collage, Wisselen, Televisie, Opslag en App. Je televisie en opslag openen niet meer in een venster. Uitloggen, installeren en de taal staan bij App. / Switch between **Slideshow** and **Settings** at the top. Settings are divided into Photos, Collage, Rotation, TV, Storage and App. Your TV and storage no longer open in a window. Signing out, installing and the language are under App.
+- De opslagknop verschijnt zodra je iets wijzigt. Wijzigingen blijven staan als je tussendoor naar je fotoreeks gaat, en daar zie je dat ze nog niet zijn opgeslagen. Een nieuwe reeks zonder iets te wijzigen maak je bij je fotoreeks. / The save button appears once you change something. Edits stay when you visit your slideshow in between, which tells you they are not saved yet. To make a new slideshow without changing anything, use the button at your slideshow.
+
 ### Lay-out eerst bekijken met je eigen foto's / Preview a layout with your own photos
 
 - Kies je een lay-out, dan verschijnt eronder meteen een voorbeeldcollage met foto's uit je opgeslagen fotobron. Je huidige reeks en de tv veranderen pas als je opslaat. Klik door de lay-outs om ze met dezelfde foto's te vergelijken, kies **Andere foto's** voor een nieuwe greep, of klik op het voorbeeld om het groot te zien. Een andere achtergrond, tussenruimte of een ander aantal foto's zie je er ook in terug. / When you choose a layout, a sample collage with photos from your saved source appears right below it. Your current slideshow and the TV only change when you save. Click through the layouts to compare them with the same photos, choose **Other photos** for a new pick, or click the sample to see it large. It also shows changes to the background, spacing and number of photos.

@@ -2,7 +2,7 @@
 
 **Nederlands** · [English](#english) · [Download develop](https://github.com/Dylan2531/Frame-TV-Moments/archive/refs/heads/develop.zip)
 
-Maak 4K-collages voor Samsung The Frame met foto's van je NAS of een gedeeld album van iCloud of Google Foto's. Bekijk het resultaat in je browser. Koppel de tv rechtstreeks via **Mijn televisie**.
+Maak 4K-collages voor Samsung The Frame met foto's van je NAS of een gedeeld album van iCloud of Google Foto's. Bekijk het resultaat in je browser. Koppel de tv rechtstreeks via **Instellingen → Televisie**.
 
 **[Opslagbeheer](INSTALL.md#opslagbeheer)** geeft inzicht in het ruimtegebruik en de instelbare cachelimieten. De bronmap blijft alleen-lezen.
 
