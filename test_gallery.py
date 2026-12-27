@@ -1,4 +1,4 @@
-import os,tempfile,random
+import os,re,tempfile,random
 from pathlib import Path
 from unittest.mock import patch
 sandbox=tempfile.TemporaryDirectory()
@@ -764,7 +764,7 @@ with patch.object(s.tv,'config',dict(host='192.168.1.55')),patch.object(s,'run_j
     assert polling.wait(10) and not state_now()['busy']
     s.state['guest']=[]
     assert b'200 OK' in request('/make',post=json.dumps(g.DEFAULT))
-    assert state_now()['busy'] and 'make' not in jobs
+    assert state_now()['busy'] and state_now()['step'] is None and 'make' not in jobs
     assert b'409 Conflict' in request('/make',post=json.dumps(g.DEFAULT))
     release.set()
     assert finished.wait(10)
@@ -779,3 +779,21 @@ with patch.object(s.tv,'config',dict(host='192.168.1.55')),patch.object(s,'run_j
     release.set()
     assert finished.wait(10)
 print('Bediening tijdens tv-controle / Controls during TV check OK')
+# De app meldt welke stap loopt. / The app reports the current step.
+steps=[]
+def follow(key,number=0,total=0,name=''):steps.append((key,number,total,name))
+with patch.object(s,'step',follow),patch.object(s,'state',{**s.state,'guest':[],'guestCloud':False}):
+    s.cfg={**g.DEFAULT,'amount':2}
+    s.refresh(True)
+    keys=[key for key,*_ in steps]
+    assert keys[0]=='scan' and keys[-1]=='save' and ('collage',2,2,'') in steps
+    assert max(number for key,number,*_ in steps if key=='scan')>1
+    steps.clear()
+    ids=list(s.library)[:2]
+    with patch.object(s.icloud,'listing',return_value=[]):s.cloud_photos(ids)
+    assert steps==[('album',i,2,s.library[ident]['name']) for i,ident in enumerate(ids,1)]
+page=Path('index.html').read_text()
+shown=set(re.findall(r"^ (\w+):\['",page.split('const stepTexts={')[1].split('\n}')[0],re.M))
+sent=set(re.findall(r"(?:\bstep|self\.report)\('(\w+)'",Path('server.py').read_text()+Path('frame_tv.py').read_text()))
+assert sent==shown-{'scanned'}
+print('Lopende stap zichtbaar / Current step reported OK')
