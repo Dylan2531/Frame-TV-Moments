@@ -85,6 +85,15 @@ class Queue:
         # Bij gelijke stand beslist het toeval, niet de albumvolgorde. / Chance settles a tie, not the album order.
         self.luck={k:random.random() for k in self.lines}
 
+    def pack(self):
+        return dict(ids=[p['id'] for line in self.lines.values() for p in line],taken=[[k,n] for k,n in self.taken.items()],quarter=self.quarter)
+
+    @classmethod
+    def unpack(cls,saved,photos,shares=None):
+        queue=cls([photos[i] for i in saved['ids']],shares,saved['quarter'])
+        queue.taken.update((k,n) for k,n in saved['taken'])
+        return queue
+
     def __len__(self):
         return sum(map(len,self.lines.values()))
 

@@ -78,7 +78,7 @@ nav button{width:44px;padding:0;font-size:21px;line-height:1}
 #tv small{margin-top:7px}
 #tvNotice,#feedback{font-size:14px}
 #tvNotice{margin-top:12px}
-#tvNotice:empty,#feedback:empty,#tvResult:empty,#diskResult:empty,#albumResult:empty,#pickResult:empty,#saveResult:empty,#error:empty,#cloudStatus:empty,#seasonInfo:empty,#diskWarning:empty{display:none}
+#tvNotice:empty,#feedback:empty,#tvResult:empty,#diskResult:empty,#albumResult:empty,#pickResult:empty,#saveResult:empty,#error:empty,#cloudStatus:empty,#seasonInfo:empty,#nextInfo:empty,#diskWarning:empty{display:none}
 footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;font-size:13px;color:var(--soft)}
 footer .actions{gap:0;margin-right:-10px}
 
@@ -319,6 +319,7 @@ progress::-moz-progress-bar{background:#286149}
 <small>De rest van de collage blijft staan. Zijn alle foto’s een keer vervangen, dan volgt een nieuwe collage.</small></div>
 <label class="row number" for="amount"><span>Maximaal aantal collages</span><input type="number" id="amount" min="1" max="60" required></label>
 <label class="row number" for="hours"><span>Nieuwe reeks na (uur)</span><input type="number" id="hours" min="1" max="168" required></label>
+<small id="nextInfo"></small>
 </section>
 </fieldset><div id="saveBar"><div class="row"><small id="changed"></small><button type="button" id="undo" class="quiet" hidden>Ongedaan maken</button></div><button id="make" class="primary" disabled>Nieuwe reeks maken</button><small id="saveResult" role="status"></small><small id="error" role="alert"></small></div></form></aside></main>
 <script>
@@ -550,6 +551,7 @@ const stepTexts={
  count:['Foto’s tellen in album ‘@’…','Counting photos in album “@”…'],
  download:['Foto’s downloaden van iCloud voor collage # van maximaal %…','Downloading photos from iCloud for slide # of up to %…'],
  collage:['Collage # van maximaal % maken…','Making slide # of up to %…'],
+ queue:['Collage # van maximaal % voor de volgende reeks maken…','Making slide # of up to % for the next slideshow…'],
  save:['Nieuwe reeks opslaan…','Saving the new slideshow…'],
  discover:['Tv’s zoeken in je netwerk…','Looking for TVs on your network…'],
  connect:['Verbinding maken met de tv…','Connecting to the TV…'],
@@ -1062,6 +1064,9 @@ async function update(){
  const used=data.used||data.total,some=data.slides.length&&used<data.total&&!data.guest?.length
  el('info').textContent=(some?used+(en?' of ':' van ')+data.total:data.slides.length?used:data.total)+(en?' photos':' foto’s')
   +(data.slides.length?' in '+data.slides.length+(data.slides.length===1?' collage':' collages')+(data.stamp>0?(en?', made on ':', gemaakt op ')+moment(data.stamp):''):'')
+ const next=data.next
+ el('nextInfo').textContent=!next?'':next.done?(en?'The next slideshow is ready.':'De volgende reeks staat al klaar.')
+  :en?'Next slideshow: '+next.ready+' of up to '+next.total+' collages ready.':'Volgende reeks: '+next.ready+' van maximaal '+next.total+' collages klaar.'
  const skipped=data.bad?(en?data.bad+' unreadable files were skipped.':data.bad+' onleesbare bestanden zijn overgeslagen.'):''
  setStatus(data.busy?stepText():message(data.message||'')||skipped,data.busy)
  const matched=data.config.seasonal&&data.used&&!data.guest?.length
