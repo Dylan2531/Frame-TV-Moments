@@ -2,6 +2,10 @@
 
 ## 1.2 · develop
 
+### Nieuwe foto's eerst / New photos first
+
+- Voeg je foto's toe aan een gekozen album of map, dan gaan die voor in de eerstvolgende reeks, ook als ze niet van dit seizoen zijn. Passen ze niet allemaal, dan komt de rest in de reeks daarna. Meng je albums, dan houdt elk album zijn deel. Een album dat je voor het eerst kiest, geldt niet in zijn geheel als nieuw. / Photos you add to a chosen album or folder come first in the next set, also when they are not from this season. If they do not all fit, the rest follow in the set after that. When mixing albums, each album keeps its share. An album you choose for the first time does not count as new as a whole.
+
 ### Albums mengen met schuifjes / Mix albums with sliders
 
 - Heb je meer dan één gedeeld album, dan geef je elk album met een schuif een deel van de reeks, bijvoorbeeld 60% van een reis en 40% van de kids. Samen is het altijd 100%. Op 0% doet een album niet mee. Bij elk album staat hoeveel foto's er in de huidige reeks zitten. Had je al meer albums aangevinkt, dan krijgen die eerst elk een gelijk deel. / With more than one shared album, a slider gives each album its part of the slideshow, such as 60% of a trip and 40% of the kids. The total is always 100%. At 0% an album is left out. Each album shows how many of its photos are in the current slideshow. Albums you had already ticked start out with equal shares.
