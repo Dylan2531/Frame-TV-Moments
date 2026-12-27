@@ -797,3 +797,10 @@ shown=set(re.findall(r"^ (\w+):\['",page.split('const stepTexts={')[1].split('\n
 sent=set(re.findall(r"(?:\bstep|self\.report)\('(\w+)'",Path('server.py').read_text()+Path('frame_tv.py').read_text()))
 assert sent==shown-{'scanned'}
 print('Lopende stap zichtbaar / Current step reported OK')
+# Stilstand is te zien. / A standstill is visible.
+s.step('upload',32,60)
+s.status['step']['at']-=130
+assert state_now()['step']=={'key':'upload','number':32,'total':60,'name':'','age':130}
+s.status['step']=None
+assert state_now()['step'] is None
+print('Stilstand zichtbaar / Standstill reported OK')

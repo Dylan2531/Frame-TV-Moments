@@ -117,7 +117,12 @@ trigger=threading.Event()
 
 def step(key,number=0,total=0,name=''):
     """Tell the interface what the worker is doing now. The texts are in stepTexts in index.html."""
-    status['step']=dict(key=key,number=number,total=total,name=name)
+    status['step']=dict(key=key,number=number,total=total,name=name,at=time.monotonic())
+
+def public_step():
+    """The current step and how many seconds ago it last moved."""
+    now=status['step']
+    if now:return dict({k:v for k,v in now.items() if k!='at'},age=int(time.monotonic()-now['at']))
 tv.report=step
 
 guest_key=DATA/'guest-album.key'
@@ -635,7 +640,7 @@ class App(BaseHTTPRequestHandler):
                     ImageOps.exif_transpose(im).convert('RGB').save(buf,'JPEG')
                     return self.respond(buf.getvalue(),'image/jpeg')
             except Exception:return self.respond(code=404)
-        if path=='/state':return self.respond(json.dumps(dict(**tv.public(),**{**status,'busy':occupied()},next=queue_progress(),clouds=[dict(id=i,name=a['name'],photos=counts.get(i)) for i,a in list(library.items())],config=cfg,**{k:v for k,v in state.items() if k not in ('history','last','signature','ages')})).encode(),'application/json')
+        if path=='/state':return self.respond(json.dumps(dict(**tv.public(),**{**status,'busy':occupied(),'step':public_step()},next=queue_progress(),clouds=[dict(id=i,name=a['name'],photos=counts.get(i)) for i,a in list(library.items())],config=cfg,**{k:v for k,v in state.items() if k not in ('history','last','signature','ages')})).encode(),'application/json')
         if path[1:] in [s['file'] for s in state['slides']]:
             try:return self.respond((DATA/path[1:]).read_bytes(),'image/jpeg')
             except OSError:pass

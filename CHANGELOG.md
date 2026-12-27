@@ -9,7 +9,7 @@
 
 ### Zien waarmee de app bezig is / See what the app is doing
 
-- In plaats van **Bezig…** staat er nu welke stap loopt, bijvoorbeeld welk album de app ophaalt, welke collage hij maakt of hoeveel collages al naar de tv zijn. Een balk toont hoe ver die stap is. / Instead of **Working…** you now see the current step, such as which album is being fetched, which slide is being made or how many slides have been sent to the TV. A bar shows how far that step is.
+- In plaats van **Bezig…** staat er nu welke stap loopt, bijvoorbeeld welk album de app ophaalt, welke collage hij maakt of hoeveel collages al naar de tv zijn. Een percentage en een balk tonen hoe ver die stap is, ook bij de tv. Staat een stap langer dan een minuut stil, dan zegt de app dat. / Instead of **Working…** you now see the current step, such as which album is being fetched, which slide is being made or how many slides have been sent to the TV. A percentage and a bar show how far that step is, also for the TV. If a step stands still for over a minute, the app says so.
 
 ### Steeds een andere volgorde / Always a different order
 
