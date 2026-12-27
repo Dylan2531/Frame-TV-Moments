@@ -60,6 +60,9 @@ def inventory(art):
     return {item['content_id'] for item in items}
 
 class Television:
+    # De server vult dit in om te tonen wat er gebeurt. / The server sets this to show what is going on.
+    report=staticmethod(lambda key,number=0,total=0:None)
+
     def __init__(self):
         self.config=load(CONFIG,{})
         # Sinds 27 december 2026 staat schudden standaard aan, ook voor een al gekoppelde tv.
@@ -95,10 +98,12 @@ class Television:
         return power
 
     def pair(self,values):
+        self.report('connect')
         ident,power=device(values['host'])
         if power!='on':raise ValueError('standby')
         same=self.config.get('id')==ident
         candidate={**(self.config if same else {}),**values,'id':ident,'shuffled':None}
+        self.report('permission')
         with closing(channel(candidate,45)) as art:
             art.open()
             mode=art.get_artmode()
@@ -234,6 +239,7 @@ class Television:
         # The registry is tied to the TV identity, never to an IP address alone.
         path=DATA/('tv-art-'+self.config['id']+'.json')
         registry=load(path,{})
+        self.report('compare')
         live=inventory(art)
         if not live and registry:raise ValueError('unconfirmed inventory')
         desired=[]
@@ -252,6 +258,7 @@ class Television:
             if cid is None:
                 raw=(OUT/name).read_bytes()
                 if hashlib.sha256(raw).hexdigest()!=digest:raise ValueError()
+                self.report('upload',index+1,len(desired))
                 cid,sure=self.upload(art,raw,live)
                 if cid is None:
                     # Eén lastig beeld houdt de rest niet tegen. / One difficult image does not hold up the rest.
@@ -272,9 +279,11 @@ class Television:
                 if index+1<len(desired):time.sleep(3)
             selected.append(cid)
         if not selected:raise ValueError('nothing uploaded')
+        self.report('confirm')
         confirmed=inventory(art)
         if not set(selected)<=confirmed:raise ValueError('incomplete')
         if show or (self.current_id in registry and self.current_id not in selected):
+            self.report('show')
             self.require_art(art)
             art.select_image(selected[0],show=True)
             self.current_id=art.get_current().get('content_id','')
@@ -293,6 +302,7 @@ class Television:
                 if not rec.get('thumb') or not re.fullmatch('MY[_-][A-Za-z0-9_-]+',cid):
                     skipped=True
                     continue
+                self.report('remove')
                 try:matches=fingerprint(art,cid)==rec['thumb']
                 except Exception:matches=False
                 if not matches:
@@ -312,6 +322,7 @@ class Television:
         self.gradual=any(s.get('changed') for s in slides)
         if self.gradual:self.refused=False
         if action=='discover':
+            self.report('discover')
             self.found=discover()
             self.notice='found' if self.found else 'none'
             return
@@ -332,12 +343,14 @@ class Television:
         self.current=''
         self.mode='unknown'
         show=action=='show'
+        self.report('connect')
         try:power=self.power(self.config)
         except (OSError,http.client.HTTPException):power='unreachable'
         if power!='on' and show and power in ('off','standby','unreachable'):
             if not self.config['mac']:
                 self.notice='mac'
                 return
+            self.report('wake')
             wake(self.config['mac'],self.config['host'])
             for _ in range(25):
                 time.sleep(2)
@@ -354,6 +367,7 @@ class Television:
                 self.persist(pin=art.pin,token=art.token)
             mode=art.get_artmode()
             if show and mode=='off':
+                self.report('artMode')
                 art.set_artmode(True)
                 for _ in range(10):
                     time.sleep(1)
@@ -367,6 +381,7 @@ class Television:
                 if action!='poll':self.notice='inactive'
                 return
             if action=='duration':
+                self.report('interval')
                 self.interval(art,job['duration'])
                 self.notice='ownInterval' if self.own_interval() else 'interval'
                 return

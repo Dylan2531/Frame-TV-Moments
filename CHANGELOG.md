@@ -2,6 +2,10 @@
 
 ## 1.2 · develop
 
+### Zien waarmee de app bezig is / See what the app is doing
+
+- In plaats van **Bezig…** staat er nu welke stap loopt, bijvoorbeeld welk album de app ophaalt, welke collage hij maakt of hoeveel collages al naar de tv zijn. Een balk toont hoe ver die stap is. / Instead of **Working…** you now see the current step, such as which album is being fetched, which slide is being made or how many slides have been sent to the TV. A bar shows how far that step is.
+
 ### Steeds een andere volgorde / Always a different order
 
 - De collages verschijnen voortaan standaard in willekeurige volgorde, ook als je tv al gekoppeld was. Wisselt de app zelf, dan schudt die na elke ronde opnieuw. Uitzetten kan bij de tv-instellingen. Ook de foto's worden voor elke nieuwe reeks opnieuw geschud, zodat niet steeds dezelfde foto's samen terugkomen. Foto's van het seizoen gaan nog steeds voor als die keuze aanstaat. / Collages now appear in random order by default, also if your TV was already paired. When the app changes the slides, it shuffles again after every round. Turn it off in the TV settings. Photos are reshuffled for every new set too, so the same ones no longer keep returning together. Photos of the season still come first if that option is on.
