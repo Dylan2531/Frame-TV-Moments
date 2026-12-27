@@ -107,6 +107,16 @@ fieldset{border:0;margin:0;padding:0;min-width:0}
 #layouts input:checked+span{border-color:var(--green);box-shadow:inset 0 0 0 1px var(--green)}
 #layouts input:checked+span svg{fill:var(--green);background:#e3ebe5}
 #layouts input:checked+span b{font-weight:700}
+#sample{margin-top:14px;scroll-margin:16px 0 150px}
+#sample .row{min-height:44px}
+#sample .sampleNext{flex:none;margin-right:-10px}
+#sampleOpen{display:block;width:100%;min-height:0;padding:0;border:0;border-radius:8px;overflow:hidden;aspect-ratio:16/9;background:#e6e5db;cursor:zoom-in}
+#sampleOpen:disabled{opacity:1;cursor:default}
+#sample img,#sampleLarge img{display:block;width:100%;aspect-ratio:16/9}
+.drawing img{opacity:.35}
+#sampleText.danger{color:var(--warn)}
+#sampleLarge{width:min(1200px,calc(100vw - 24px),calc((100dvh - 230px)*16/9))}
+#sampleLarge figure{border:0;box-shadow:none;border-radius:8px}
 #style{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
 #style label{margin:0;position:relative;text-align:center;font-size:12px;cursor:pointer}
 #style i{display:block;height:38px;border-radius:7px;border:1px solid #0000002e;margin-bottom:4px}
@@ -293,6 +303,11 @@ progress::-moz-progress-bar{background:#286149}
 <div id="grid"></div>
 <div class="dock"><p id="pickResult" class="danger" role="alert"></p><div class="row"><small id="number"></small><button id="startGuest" class="primary">Selectie tonen</button></div></div></dialog>
 </div>
+<dialog id="sampleLarge" aria-labelledby="sampleTitle">
+<div class="row"><h2 id="sampleTitle" tabindex="-1" autofocus></h2><button id="closeSample" class="quiet">Sluiten</button></div>
+<figure id="sampleFigure"></figure>
+<div class="actions"><button class="sampleNext">Andere foto’s</button><small>Er verandert pas iets als je opslaat.</small></div>
+</dialog>
 <footer><span>Elk kwartier zoeken we naar nieuwe foto’s.</span><div class="actions"><button id="openDisk" class="quiet">Opslagbeheer</button><button id="install" class="quiet" hidden>App installeren</button><button id="logout" class="quiet">Uitloggen</button></div></footer></article>
 <aside id="settings"><div class="row"><h2>Samenstelling</h2><a href="#slides" id="preview">Voorbeeld</a></div>
 <p id="locked" class="note" hidden>Tijdens de visitestand kun je dit niet wijzigen. Hervat eerst je normale reeks.</p>
@@ -310,7 +325,9 @@ progress::-moz-progress-bar{background:#286149}
 <small>Uit alle jaren, nieuw toegevoegde foto’s eerst. Zijn het er te weinig, dan vullen we aan met andere foto’s.</small><small id="seasonInfo" style="margin-left:27px"></small>
 </section>
 <section><h3>Collage</h3>
-<div id="layoutRow"><div class="lbl" id="layoutLabel">Lay-out</div><div id="layouts" role="group" aria-labelledby="layoutLabel"></div><small id="layoutHint"></small></div>
+<div id="layoutRow"><div class="lbl" id="layoutLabel">Lay-out</div><div id="layouts" role="group" aria-labelledby="layoutLabel"></div><small id="layoutHint"></small>
+<div id="sample" hidden><button type="button" id="sampleOpen" disabled></button>
+<div class="row"><small id="sampleText" role="status"></small><button type="button" class="quiet sampleNext">Andere foto’s</button></div></div></div>
 <div class="lbl" id="countLabel">Maximaal aantal foto’s per collage</div><div class="segments" id="counts" role="group" aria-labelledby="countLabel"></div><small id="rangeHint"></small>
 <div id="gridOptions"><label class="row" for="gap"><span>Tussenruimte</span><output id="px"></output></label><input id="gap" type="range" min="0" max="120" oninput="el('px').value=this.value+' px'">
 <label id="fitRow" class="check"><input type="checkbox" id="fit">Toon foto’s zonder bijsnijden</label></div>
@@ -389,6 +406,8 @@ const english={
  "Foto’s uit dit seizoen eerst":"Prefer photos from this season",
  "Maximaal aantal foto’s per collage":"Maximum photos per collage",
  "Lay-out":"Layout",
+ "Andere foto’s":"Other photos",
+ "Er verandert pas iets als je opslaat.":"Nothing changes until you save.",
  "Achtergrond":"Background",
  "Linnen":"Linen",
  "Galerie":"Gallery",
@@ -501,6 +520,7 @@ el('lang').onchange=()=>{
  el('error').textContent='';el('saveResult').textContent=''
  layoutUI()
  styleUI()
+ sampleUI()
  if(data){sourceUI();show(i)}
  update()
 }
@@ -515,7 +535,12 @@ const layoutChoices=[
  ['Afwisselend','Afwisselend','Mix it up','Elke collage krijgt een andere lay-out, behalve het raster.','Every slide uses a different layout, except the grid.','<rect x="4" y="4" width="16" height="12" transform="rotate(-7 12 10)"/><circle cx="46" cy="11" r="8"/><path d="M2 33l6-12h20l-6 12zM36 23h20v10H36z"/>']
 ]
 for(const [value,,,,,icon] of layoutChoices)el('layouts').insertAdjacentHTML('beforeend','<label><input type="radio" name="layout" value="'+value+'"><span><svg viewBox="0 0 60 36" aria-hidden="true">'+icon+'</svg><b></b></span></label>')
-el('layouts').onchange=layoutUI
+el('layouts').onchange=()=>{
+ layoutUI()
+ el('sample').hidden=false
+ drawSample()
+ el('sample').scrollIntoView({block:'nearest'})
+}
 el('layoutRow').hidden=layoutChoices.length<2
 const layoutValue=()=>el('layouts').querySelector(':checked')?.value
 function layoutUI(){
@@ -526,6 +551,58 @@ function layoutUI(){
  el('gridOptions').hidden=!['Strak','Mozaiek','Diagonaal'].includes(value)
  el('fitRow').hidden=value!=='Strak'
 }
+// Voorbeeld van de gekozen lay-out met eigen foto's, los van de reeks en de tv.
+// Sample of the chosen layout with your own photos, apart from the slideshow and the TV.
+let sampleTurn=Math.floor(Math.random()*1e8),sampleShown='',sampleLoading=''
+function sampleUI(failed){
+ const busy=!!sampleLoading,name=layoutChoices.find(c=>c[0]===layoutValue())?.[en?2:1]||''
+ el('sampleTitle').textContent=(en?'Example: ':'Voorbeeld: ')+name
+ el('sampleOpen').setAttribute('aria-label',en?'Enlarge the example':'Voorbeeld vergroten')
+ el('sampleOpen').disabled=!sampleShown
+ el('sampleOpen').hidden=!!failed&&!sampleShown
+ for(const id of ['sampleOpen','sampleLarge'])el(id).classList.toggle('drawing',busy||!!failed)
+ el('sampleText').className=failed?'danger':busy?'busy':''
+ el('sampleText').textContent=failed?(en?'No example: your saved photo source has no photos or cannot be reached right now.':'Geen voorbeeld: je opgeslagen fotobron heeft geen foto’s of is nu niet bereikbaar.')
+  :busy?(en?'Making an example…':'Voorbeeld maken…'):(en?'Example with your own photos. Tap to enlarge.':'Voorbeeld met je eigen foto’s. Tik om te vergroten.')
+}
+function samplePath(){
+ const c=collect()
+ return '/sample?'+new URLSearchParams({layout:c.layout,style:c.style,season:+c.season,fit:+c.fit,gap:c.gap,count:Math.max(...c.counts),turn:sampleTurn})
+}
+// Hetzelfde beeld verhuist naar het grote venster en terug. / The same image moves to the large window and back.
+function placeSample(image=document.querySelector('#sample img,#sampleLarge img')){
+ if(image)el(el('sampleLarge').open?'sampleFigure':'sampleOpen').replaceChildren(image)
+}
+function drawSample(){
+ if(el('sample').hidden||sampleLoading)return
+ const path=samplePath()
+ if(path===sampleShown)return sampleUI()
+ // Eén verzoek tegelijk. Wijzigt er intussen iets, dan volgt alleen de laatste keuze.
+ // One request at a time. After changes in between, only the latest choice follows.
+ sampleLoading=path
+ const image=new Image()
+ image.alt=''
+ image.onload=()=>{
+  sampleLoading='';sampleShown=path
+  placeSample(image)
+  drawSample()
+ }
+ image.onerror=()=>{
+  sampleLoading=''
+  if(samplePath()===path)sampleUI(true)
+  else drawSample()
+ }
+ image.src=path
+ sampleUI()
+}
+function hideSample(){
+ el('sample').hidden=true
+ el('sampleLarge').close()
+}
+for(const b of document.querySelectorAll('.sampleNext'))b.onclick=()=>{sampleTurn++;drawSample()}
+el('sampleOpen').onclick=()=>{el('sampleLarge').showModal();placeSample()}
+el('sampleLarge').onclose=()=>placeSample()
+el('closeSample').onclick=()=>el('sampleLarge').close()
 const styleNames=[['Linnen','#f2eee5'],['Galerie','#191b1c'],['Wit','#ffffff'],['Salie','#d7ded1'],['Klei','#dfbeaa'],['Mist','#d7e2ea']]
 for(const [name,color] of styleNames)el('style').insertAdjacentHTML('beforeend','<label><input type="radio" name="style" value="'+name+'"><i style="background:'+color+'"></i><span></span></label>')
 function styleUI(){
@@ -1145,9 +1222,10 @@ function setStatus(text,busy=false){
 el('undo').onclick=()=>{
  el('album').value=data.config.album
  ready=false;el('error').textContent=''
+ hideSample()
  update()
 }
-el('form').oninput=()=>{el('saveResult').textContent='';el('error').textContent='';dirtyUI()}
+el('form').oninput=()=>{el('saveResult').textContent='';el('error').textContent='';dirtyUI();drawSample()}
 el('form').onsubmit=async e=>{
  e.preventDefault();if(saving||!ready)return
  const c=collect()
@@ -1158,6 +1236,7 @@ el('form').onsubmit=async e=>{
   lastAction='make';failure=''
   const r=signedIn(await fetch('/make',{method:'POST',headers:{'X-Frame':'1'},body:JSON.stringify(c)}))
   if(!r.ok)throw Error(r.status)
+  hideSample()
   el('saveResult').textContent=en?'Saved. Your new slideshow is being made.':'Opgeslagen. Je nieuwe reeks wordt gemaakt.'
   if(matchMedia('(max-width:960px)').matches){el('slides').focus({preventScroll:true});el('slides').scrollIntoView()}
  }catch(e){el('error').textContent=t('Opslaan mislukt. Controleer de albums of map en probeer opnieuw.')}
@@ -1172,13 +1251,13 @@ el('hero').addEventListener('touchend',e=>{
  if(Math.abs(moved)>45)show(i+(moved<0?1:-1))
 })
 document.addEventListener('keydown',e=>{
- if(el('television').open||el('disk').open||el('albums').open||el('picker').open||e.target.closest('input,select,textarea')||!data?.slides.length)return
+ if(el('television').open||el('disk').open||el('albums').open||el('picker').open||el('sampleLarge').open||e.target.closest('input,select,textarea')||!data?.slides.length)return
  if(e.key==='ArrowLeft')show(i-1)
  if(e.key==='ArrowRight')show(i+1)
 })
 // Klik naast het venster sluit het, behalve bij een fotoselectie.
 // Clicking outside closes a dialog, except while selecting photos.
-for(const box of [el('television'),el('disk'),el('albums')])box.addEventListener('pointerdown',e=>{
+for(const box of [el('television'),el('disk'),el('albums'),el('sampleLarge')])box.addEventListener('pointerdown',e=>{
  const area=box.getBoundingClientRect()
  if(e.target===box&&(e.clientX<area.left||e.clientX>area.right||e.clientY<area.top||e.clientY>area.bottom))box.close()
 })

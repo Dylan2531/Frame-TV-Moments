@@ -9,6 +9,7 @@ Voer `bash Mac/Test.command` uit vanuit de hoofdmap. Controleer dat je op poort 
 | Eerste start | 24 unieke beelden in Studio en Horizon, met een voorvertoning |
 | Kies Studio, zet seizoensvoorkeur uit en sla op | Na herladen is Studio gekozen en blijft de voorkeur uit |
 | Wissel NL en EN | Teksten veranderen en ook nog niet opgeslagen instellingen blijven staan |
+| Kies een andere lay-out | Eronder verschijnt een voorbeeld met foto’s uit de opgeslagen bron. De reeks blijft gelijk tot je opslaat |
 | Klik op de pijltjes en miniaturen | De grote foto en teller veranderen samen |
 | Kies maximaal 5 | De reeks varieert tot en met 5 foto’s per collage |
 | Open de iCloud-keuze zonder link | Een nieuwe koppeling vereist een link |
@@ -39,6 +40,7 @@ Run `bash Mac/Test.command` from the repository root. Check that you are using p
 | First launch | 24 unique images in Studio and Horizon with a preview |
 | Select Studio, disable seasonal selection and save | Reload keeps Studio and the disabled preference |
 | Switch NL and EN | Labels change and unsaved edits are preserved |
+| Choose another layout | A sample with photos from the saved source appears below. The slides stay the same until you save |
 | Use arrows and thumbnails | Preview and counter change together |
 | Choose a maximum of 5 | Slides vary up to 5 photos each |
 | Select iCloud without a link | A new connection requires a link |

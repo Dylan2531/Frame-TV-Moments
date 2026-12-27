@@ -1047,3 +1047,42 @@ assert state_now()['step']=={'key':'upload','number':32,'total':60,'name':'','ag
 s.status['step']=None
 assert state_now()['step'] is None
 print('Stilstand zichtbaar / Standstill reported OK')
+# Een voorbeeld van een lay-out laat de reeks met rust. / A layout sample leaves the slideshow alone.
+def sample(turn=5,**kw):
+    values=dict(layout='Zwevend',style='Klei',season=0,fit=0,gap=36,count=6,turn=turn)
+    with patch.object(s,'paint',wraps=s.paint) as painted:
+        reply=request('/sample?'+'&'.join(f'{k}={v}' for k,v in {**values,**kw}.items()))
+    drawn=painted.call_args
+    return reply,drawn and {p['id'] for p,_ in drawn.args[0]},drawn and drawn.args[4]
+def stored():return {p:p.read_bytes() for root in (g.OUT,g.DATA) for p in root.rglob('*') if p.is_file()}
+assert b' 401 ' in request('/sample?turn=1',auth=False).split(b'\r\n')[0]
+with patch.object(s,'catalog',{p['id']:p for p in pool[:40]}):
+    before,kept,jobs=stored(),json.dumps(s.state),(s.making.jobs.copy(),s.sending.jobs.copy())
+    groups=set()
+    for name in g.LAYOUTS:
+        reply,ids,layout=sample(layout=name)
+        with Image.open(io.BytesIO(reply.split(b'\r\n\r\n',1)[1])) as im:assert im.format=='JPEG' and im.size==(1280,720)
+        assert layout in designs.DESIGNS if name=='Afwisselend' else layout==name
+        groups.add(frozenset(ids))
+    # Elke lay-out toont dezelfde foto's, tot je om andere vraagt. / Every layout shows the same photos until you ask for others.
+    assert len(groups)==1 and sample(6)[1] not in groups
+    assert sample()[0]==sample()[0]!=sample(style='Galerie')[0]
+    for count in range(1,7):assert min(count,3)<=len(sample(count=count)[1])<=count
+    assert len({sample(turn,layout='Afwisselend')[2] for turn in range(6)})==6
+    for wrong in (dict(layout='Anders'),dict(style='red'),dict(gap=121),dict(count=7),dict(count=0),dict(turn=-1),dict(turn='x')):
+        assert b' 400 ' in sample(**wrong)[0].split(b'\r\n')[0]
+    assert stored()==before and json.dumps(s.state)==kept and (s.making.jobs,s.sending.jobs)==jobs
+# Eerst wat al gedownload is; een onleesbare foto valt af. / Downloaded photos first; an unreadable photo drops out.
+def some(photo):
+    if photo['same']=='300':raise OSError()
+    return demo(photo)
+shared={p['id']:p for p in (fixture(j,'cloud') for j in range(300,304))}
+ready=list(shared)[1]
+with patch.object(s,'catalog',shared),patch.object(s.icloud,'download',side_effect=some) as fetched:
+    before=stored()
+    assert sample()[1]==set(shared)-{fixture(300,'cloud')['id']} and fetched.call_count==4
+    s.reduced.clear()
+    with patch.object(s,'load',return_value={'cloud':{ready+'.cache':{}}}):assert sample(count=1)[1]=={ready}
+    assert stored()==before
+with patch.object(s,'catalog',{}):assert b' 404 ' in sample()[0].split(b'\r\n')[0]
+print('Voorbeeld van een lay-out OK / Layout sample OK')

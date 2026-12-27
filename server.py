@@ -194,6 +194,69 @@ def public_step(which):
 guest_key=DATA/'guest-album.key'
 thumb_slots=threading.BoundedSemaphore(2)
 
+def original(photo):
+    """The bytes of a photo from the source, without storing a download."""
+    if 'kind' in photo:
+        with thumb_slots:
+            file=storage.cached(photo)
+            return file.read_bytes() if file else icloud.download(photo)
+    file=photo['path']
+    if file.is_symlink() or hashlib.sha256(raw:=file.read_bytes()).hexdigest()!=photo['id']:raise ValueError()
+    return raw
+
+# Proefcollage voor de lay-outkeuze. Die raakt de reeks, de wachtrij en de tv niet, en niets komt op schijf.
+# Sample collage for choosing a layout. It never touches the set, the queue or the TV, and nothing is written to disk.
+SAMPLE_WIDTH=1280
+# Eén tegelijk, zodat proberen de NAS niet belast. / One at a time, so trying things out does not strain the NAS.
+sampling=threading.Lock()
+# Verkleinde foto's van de laatste voorbeelden. / Reduced photos of the latest samples.
+reduced={}
+
+def reduce(photo):
+    """A small copy in memory, so the next layout shows the same photos at once."""
+    small=reduced.pop(photo['id'],None)
+    if small is None:
+        with Image.open(io.BytesIO(original(photo))) as im:
+            im.draft('RGB',(SAMPLE_WIDTH,SAMPLE_WIDTH))
+            im.thumbnail((SAMPLE_WIDTH,SAMPLE_WIDTH))
+            pic=ImageOps.exif_transpose(im).convert('RGB')
+        small=dict(id=photo['id'],date=photo['date'],ratio=pic.width/pic.height,raw=render_bytes(pic,90))
+    reduced[photo['id']]=small
+    while len(reduced)>18:del reduced[next(iter(reduced))]
+    return dict(id=small['id'],date=small['date'],ratio=small['ratio'],path=io.BytesIO(small['raw']))
+
+def sample_choice(query):
+    """Settings that shape a collage, from the address. turn selects the photos."""
+    q={k:v[0] for k,v in parse_qs(query).items()}
+    c=dict(layout=q['layout'],style=q['style'],season=q['season']=='1',fit=q['fit']=='1',gap=int(q['gap']),counts=[int(q['count'])])
+    turn=int(q['turn'])
+    require(c['layout'] in LAYOUTS and c['style'] in COLORS and 0<=c['gap']<=120 and 1<=c['counts'][0]<=6 and 0<=turn<10**9)
+    return c,turn
+
+def sample(c,turn):
+    """One collage with photos from the source. The same turn gives the same photos in every layout."""
+    with sampling:
+        photos=list(catalog.values())
+        saved=load(storage.INDEX,{})
+        def order(p):
+            # Wat al gedownload is gaat voor, dat scheelt wachten. / Downloaded photos first, which saves waiting.
+            absent='kind' in p and p['id']+'.cache' not in saved.get(p['kind'],{})
+            return absent,hashlib.sha256(f'{turn} {p["id"]}'.encode()).digest()
+        photos.sort(key=order)
+        rng=random.Random(turn)
+        top=min(c['counts'][0],len(photos))
+        n=rng.randint(3,top) if top>3 else top
+        group=[]
+        for photo in photos[:n+6]:
+            if len(group)==n:break
+            try:group.append(reduce(photo))
+            except Exception as e:log_error(e)
+        if not group:return None
+        plan,_=choose(dict(c,counts=[len(group)],_queue=Queue(group)),{})
+        names=list(designs.DESIGNS)
+        layout=names[turn%len(names)] if c['layout']=='Afwisselend' else c['layout']
+        return render_bytes(paint(plan,palette(c)[0],c,SAMPLE_WIDTH,layout,turn),86)
+
 def log_error(e):
     # Alleen soort en plek, geen links of bestandsnamen. / Type and location only, never links or file names.
     spot=' < '.join(f'{Path(f.filename).name}:{f.lineno}' for f in reversed(traceback.extract_tb(e.__traceback__)))
@@ -825,19 +888,20 @@ class App(BaseHTTPRequestHandler):
             photo=catalog.get(path[7:])
             if not photo:return self.respond(code=404)
             try:
-                if 'kind' in photo:
-                    with thumb_slots:
-                        file=storage.cached(photo)
-                        raw=file.read_bytes() if file else icloud.download(photo)
-                else:
-                    file=photo['path']
-                    if file.is_symlink() or hashlib.sha256(raw:=file.read_bytes()).hexdigest()!=photo['id']:raise ValueError()
-                with Image.open(io.BytesIO(raw)) as im:
+                with Image.open(io.BytesIO(original(photo))) as im:
                     im.thumbnail((260,260))
                     buf=io.BytesIO()
                     ImageOps.exif_transpose(im).convert('RGB').save(buf,'JPEG')
                     return self.respond(buf.getvalue(),'image/jpeg')
             except Exception:return self.respond(code=404)
+        if path=='/sample':
+            try:choice=sample_choice(urlsplit(self.path).query)
+            except Exception:return self.respond(code=400)
+            try:raw=sample(*choice)
+            except Exception as e:
+                log_error(e)
+                return self.respond(code=500)
+            return self.respond(raw,'image/jpeg') if raw else self.respond(code=404)
         if path=='/state':return self.respond(json.dumps(dict(**tv.public(),**activity(),next=queue_progress(),clouds=[dict(id=i,name=a['name'],photos=counts.get(i)) for i,a in list(library.items())],config=cfg,**{k:v for k,v in state.items() if k not in ('history','last','signature','ages')})).encode(),'application/json')
         if path[1:] in [s['file'] for s in state['slides']]:
             try:return self.respond((DATA/path[1:]).read_bytes(),'image/jpeg')
