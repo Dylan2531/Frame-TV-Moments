@@ -220,7 +220,7 @@ progress::-moz-progress-bar{background:#286149}
 <label for="tvName">Naam televisie</label><input id="tvName" maxlength="60" required>
 <details id="tvMore"><summary>Meer opties</summary>
 <label class="check"><input id="tvAuto" type="checkbox">Automatisch synchroniseren in Art Mode</label>
-<label class="check"><input id="tvShuffle" type="checkbox">Willekeurige volgorde bij toepassen wisseltijd</label>
+<label class="check"><input id="tvShuffle" type="checkbox">Collages steeds in willekeurige volgorde</label>
 <label for="tvMac">MAC-adres, om de tv op afstand aan te zetten</label><input id="tvMac" placeholder="AA:BB:CC:DD:EE:FF" autocomplete="off" maxlength="17">
 <small>Laat geen andere app dezelfde fotomap met de tv synchroniseren. Deze app verwijdert alleen beelden die hij zelf op de tv heeft gezet.</small>
 </details>
@@ -317,7 +317,7 @@ const english={
  "Mijn televisie":"My TV",
  "Naam televisie":"TV name",
  "Automatisch synchroniseren in Art Mode":"Automatically sync in Art Mode",
- "Willekeurige volgorde bij toepassen wisseltijd":"Shuffle when applying the interval",
+ "Collages steeds in willekeurige volgorde":"Keep shuffling the collages",
  "Televisie koppelen":"Pair TV",
  "Verbinding testen":"Test connection",
  "Huidige collage bekijken":"View current slide",
@@ -790,7 +790,7 @@ el('manageTV').onclick=()=>{
  el('tvHost').value=v.host||''
  el('tvMac').value=v.mac||''
  el('tvAuto').checked=v.automatic??true
- el('tvShuffle').checked=v.shuffle||false
+ el('tvShuffle').checked=v.shuffle??true
  el('tvMore').open=!!data.connected
  pairLabel()
  tvTouched=false;tvFailure=''

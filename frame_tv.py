@@ -62,6 +62,10 @@ def inventory(art):
 class Television:
     def __init__(self):
         self.config=load(CONFIG,{})
+        # Sinds 27 december 2026 staat schudden standaard aan, ook voor een al gekoppelde tv.
+        # Shuffling is on by default since 27 December 2026, also for a TV that was already paired.
+        # shuffled: de volgorde die de tv zelf kreeg. / The order the TV itself was given.
+        if self.config and 'shuffled' not in self.config:self.persist(shuffle=True,shuffled=None)
         self.mode='unknown'
         self.current=''
         self.notice=''
@@ -94,7 +98,7 @@ class Television:
         ident,power=device(values['host'])
         if power!='on':raise ValueError('standby')
         same=self.config.get('id')==ident
-        candidate={**(self.config if same else {}),**values,'id':ident}
+        candidate={**(self.config if same else {}),**values,'id':ident,'shuffled':None}
         with closing(channel(candidate,45)) as art:
             art.open()
             mode=art.get_artmode()
@@ -123,7 +127,15 @@ class Television:
         # Only the app knows the order of gradual collages. The TV would mix them up.
         value=self.config.get('duration')
         driven=self.config.get('driver')=='app'
-        if value not in INTERVALS or driven==self.gradual:return
+        if value not in INTERVALS:return
+        if driven==self.gradual:
+            if not driven and self.config.get('shuffled')!=self.config['shuffle']:
+                # Geef een gewijzigde volgorde één keer door. / Pass a changed order on once.
+                try:self.interval(art,value)
+                except ValueError:
+                    self.require_art(art)
+                    self.persist(shuffled=self.config['shuffle'])
+            return
         if self.gradual:self.interval(art,value)
         elif not self.refused:
             try:self.interval(art,value)
@@ -193,7 +205,7 @@ class Television:
             try:
                 result=art.rotation(key,INTERVALS[value],self.config['shuffle'])
                 if str(result.get('value'))==str(INTERVALS[value]):
-                    self.persist(duration=value,driver='tv')
+                    self.persist(duration=value,driver='tv',shuffled=self.config['shuffle'])
                     return
             except Exception:
                 self.require_art(art)

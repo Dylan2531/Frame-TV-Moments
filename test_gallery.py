@@ -203,7 +203,15 @@ art.delete.side_effect=lambda cid:live.remove(cid) is None
 with patch.object(ft,'device',return_value=('testtv','on')) as info,patch.object(ft,'channel',return_value=art) as channel,patch.object(ft,'wake') as wake,patch.object(ft.time,'sleep'):
     s.run_job(dict(action='pair',options=opts))
     assert tv.config and b'private-token' not in request('/state')
-    assert ft.Television().config['host']==opts['host']
+    assert ft.Television().config['host']==opts['host'] and not ft.Television().config['shuffle']
+    # Een eerder gekoppelde tv gaat eenmalig schudden. / A TV paired earlier starts shuffling, once.
+    before=ft.CONFIG.read_bytes()
+    ft.save(ft.CONFIG,{k:v for k,v in tv.config.items() if k!='shuffled'})
+    older=ft.Television()
+    assert older.config['shuffle']
+    older.persist(shuffle=False)
+    assert not ft.Television().config['shuffle']
+    ft.CONFIG.write_bytes(before)
     for power in ('off','standby','unknown'):
         info.return_value=('testtv',power)
         for action in ('sync','poll','duration'):
@@ -284,6 +292,17 @@ with patch.object(ft,'device',return_value=('testtv','on')) as info,patch.object
         art.rotation.return_value=dict(value='3')
         tv.run('poll',slides,{})
         assert tv.config['driver']=='tv' and tv.own_interval() is None
+        # Een andere volgorde gaat vanzelf en één keer naar de tv. / A changed order reaches the TV by itself, once.
+        for accepted in ('3','off'):
+            tv.config['shuffle']=not tv.config['shuffle']
+            art.rotation.reset_mock()
+            art.rotation.return_value=dict(value=accepted)
+            tv.run('poll',slides,{})
+            asked=art.rotation.call_count
+            assert asked and art.rotation.call_args.args[2]==tv.config['shuffle'] and tv.mode=='art'
+            tv.run('poll',slides,{})
+            assert art.rotation.call_count==asked and tv.config['driver']=='tv'
+        tv.config['shuffle']=False
         art.rotation.return_value=dict(value='off')
         s.run_job(dict(action='duration',duration='1min'))
         # Nooit wisselen als er tv wordt gekeken. / Never change slides while someone is watching.
@@ -387,6 +406,14 @@ picks=[photo(1,'2020-12-21'),photo(2,'2017-01-03'),photo(3,'2018-02-11'),photo(4
 ordered=g.season_order(picks,{'1':10},12)
 assert {p['id'] for p in ordered[:3]}=={'1','2','3'} and ordered[2]['id']=='1'
 assert g.season_order(picks,{},7)[0]['id']=='4'
+# Elke reeks schudt opnieuw, zonder pas getoonde foto's meteen te herhalen.
+# Every batch shuffles again, without repeating recently shown photos right away.
+winter=[photo(i,f'20{i%20+10}-{(12,1,2)[i%3]:02}-10') for i in range(80)]
+used={str(i):1+i//8 for i in range(80)}
+orders=[[p['id'] for p in g.season_order(winter,used,12)] for _ in range(20)]
+assert len({tuple(o) for o in orders})==20 and all(max(used[i] for i in o[:8])<=6 for o in orders)
+fresh={k:v for k,v in used.items() if int(k)>=20}
+assert all({p['id'] for p in g.season_order(winter,fresh,12)[:20]}=={str(i) for i in range(20)} for _ in range(5))
 for maximum in range(1,7):
     previous={};sizes=[]
     for _ in range(20):
