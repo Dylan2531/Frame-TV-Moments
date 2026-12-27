@@ -258,8 +258,11 @@ progress::-moz-progress-bar{background:#286149}
 <form id="albumForm"><h3>Album toevoegen</h3>
 <label for="albumName">Naam</label><input id="albumName" maxlength="60" autocomplete="off" required>
 <small>Bijvoorbeeld Kids, Alle reizen of Verjaardag.</small>
+<label for="albumFrom">Waar staat het album?</label>
+<select id="albumFrom"><option value="icloud">iPhone (iCloud)</option><option value="google">Android (Google Foto’s)</option></select>
 <label for="link">Openbare albumlink</label>
-<input id="link" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://photos.icloud.com/shared/album/…" required>
+<input id="link" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://photos.icloud.com/shared/album/…" required aria-describedby="linkHint">
+<small id="linkHint"></small>
 <small>Iedereen met deze link kan de foto’s bekijken.</small>
 <div class="actions"><button id="addAlbum" class="primary">Album toevoegen</button></div></form>
 <p id="albumResult" role="status"></p>
@@ -276,7 +279,7 @@ progress::-moz-progress-bar{background:#286149}
 <details><summary>Limieten en opruimen instellen</summary>
 <div class="diskSettings">
 <label>Maximaal voor de app (MB)<input id="disk-total" type="number" min="1" max="1000000" required></label>
-<label>iCloud-downloads (MB)<input id="disk-cloud" type="number" min="1" max="1000000" required></label>
+<label>Albumdownloads (MB)<input id="disk-cloud" type="number" min="1" max="1000000" required></label>
 <label>Visitedownloads (MB)<input id="disk-guest" type="number" min="1" max="1000000" required></label>
 <label>Altijd vrijhouden (MB)<input id="disk-reserve" type="number" min="1" max="1000000" required></label>
 <label>Ongebruikt bewaren (dagen)<input id="disk-days" type="number" min="1" max="3650" required></label>
@@ -291,10 +294,11 @@ progress::-moz-progress-bar{background:#286149}
 <dialog id="picker" aria-labelledby="pickTitle"><div class="row"><h2 id="pickTitle" tabindex="-1" autofocus>Foto’s voor visite</h2><button id="cancel" class="quiet">Sluiten</button></div>
 <small>Deze foto’s vervangen je reeks tot je de normale reeks hervat.</small>
 <label for="guestSource">Welke foto’s?</label>
-<select id="guestSource"><option value="pick">Zelf foto’s kiezen</option><option value="cloud">Gedeeld iCloud-album</option></select>
+<select id="guestSource"><option value="pick">Zelf foto’s kiezen</option><option value="cloud">Gedeeld album</option></select>
 <div id="visitCloud" hidden>
-<label for="guestLink">Openbare iCloud-albumlink</label>
-<input id="guestLink" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://photos.icloud.com/shared/album/…">
+<label for="guestLink">Openbare albumlink</label>
+<input id="guestLink" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://…" aria-describedby="guestLinkHint">
+<small id="guestLinkHint">Van een iPhone (iCloud) of een Android-toestel (Google Foto’s).</small>
 <small id="reuseGuest" hidden>Laat de link leeg om het huidige visitealbum te gebruiken.</small>
 <small>We tonen maximaal 60 van de nieuwste foto’s. Na het hervatten wissen we de link. Iedereen met de link kan het album bekijken.</small>
 </div>
@@ -313,7 +317,7 @@ progress::-moz-progress-bar{background:#286149}
 <p id="locked" class="note" hidden>Tijdens de visitestand kun je dit niet wijzigen. Hervat eerst je normale reeks.</p>
 <form id="form"><fieldset id="fields" disabled>
 <section><h3>Foto’s</h3>
-<label for="source">Fotobron</label><select id="source" onchange="sourceUI()"><option value="nas">Map op de NAS</option><option value="icloud">Gedeelde iCloud-albums</option></select>
+<label for="source">Fotobron</label><select id="source" onchange="sourceUI()"><option value="nas">Map op de NAS</option><option value="icloud">Gedeelde albums</option></select>
 <div id="local"><label for="album">Album op de NAS</label><select id="album"></select>
 </div>
 <div id="cloud" hidden><div class="lbl" id="cloudsLabel">Welke albums wil je tonen?</div>
@@ -354,10 +358,9 @@ const english={
  "Verbinding testen":"Test connection",
  "Huidige collage bekijken":"View current slide",
  "Ontkoppelen":"Unpair",
- "Kies een gedeeld iCloud-album en sla de instellingen op.":"Choose a shared iCloud album and save the settings.",
- "Voeg een gedeeld iCloud-album toe.":"Add a shared iCloud album.",
+ "Kies een gedeeld album en sla de instellingen op.":"Choose a shared album and save the settings.",
+ "Voeg een gedeeld album toe.":"Add a shared album.",
  "Nog geen album gekozen":"No album chosen yet",
- "Gedeelde iCloud-albums":"Shared iCloud albums",
  "Gedeelde albums":"Shared albums",
  "Welke albums wil je tonen?":"Which albums do you want to show?",
  "Albums beheren":"Manage albums",
@@ -366,6 +369,11 @@ const english={
  "Album toevoegen":"Add album",
  "Naam":"Name",
  "Bijvoorbeeld Kids, Alle reizen of Verjaardag.":"For example Kids, All trips or Birthday.",
+ "Waar staat het album?":"Where is the album?",
+ "Android (Google Foto’s)":"Android (Google Photos)",
+ "Van een iPhone (iCloud) of een Android-toestel (Google Foto’s).":"From an iPhone (iCloud) or an Android device (Google Photos).",
+ "Zet in Apple Foto’s bij het gedeelde album de openbare website aan en kopieer de link.":"In Apple Photos, turn on the public website for the shared album and copy the link.",
+ "Open het album in Google Foto’s, kies Delen en daarna Link maken of Link kopiëren.":"Open the album in Google Photos, choose Share and then Create link or Copy link.",
  "Iedereen met deze link kan de foto’s bekijken.":"Anyone with this link can view the photos.",
  "Kies minstens één album.":"Choose at least one album.",
  "Opslaglimiet bereikt. De vorige reeks blijft staan.":"Storage limit reached. Previous slides are preserved.",
@@ -374,8 +382,7 @@ const english={
  "Automatisch opruimen":"Automatic cleanup",
  "Nu opruimen":"Clean up now",
  "Zelf foto’s kiezen":"Choose individual photos",
- "Gedeeld iCloud-album":"Shared iCloud album",
- "Openbare iCloud-albumlink":"Public iCloud album link",
+ "Gedeeld album":"Shared album",
  "Laat de link leeg om het huidige visitealbum te gebruiken.":"Leave blank to reuse the current guest album.",
  "Maak collages van mijn selectie":"Make collages from my selection",
  "Nu tonen op tv":"Show on TV now",
@@ -457,7 +464,7 @@ const english={
  "Alle downloads wissen":"Clear all downloads",
  "Limieten en opruimen instellen":"Limits and cleanup settings",
  "Maximaal voor de app (MB)":"App maximum (MB)",
- "iCloud-downloads (MB)":"iCloud downloads (MB)",
+ "Albumdownloads (MB)":"Album downloads (MB)",
  "Visitedownloads (MB)":"Guest downloads (MB)",
  "Altijd vrijhouden (MB)":"Always keep free (MB)",
  "Visitedownloads wissen na het bezoek":"Clear guest downloads after the visit",
@@ -479,7 +486,7 @@ const english={
  "Ontkoppeld.":"Unpaired.",
  "Geen nieuwe foto’s gevonden.":"No new photos found.",
  "Er viel niets op te ruimen.":"There was nothing to clean up.",
- "Deze link werkt niet. Kopieer de openbare link van je gedeelde iCloud-album.":"This link does not work. Copy the public link of your shared iCloud album."
+ "Deze link werkt niet. Kopieer de openbare link van je gedeelde album bij iCloud of Google Foto’s.":"This link does not work. Copy the public link of your shared album in iCloud or Google Photos."
 }
 let lang=navigator.language.startsWith('nl')?'nl':'en'
 try{lang=localStorage.getItem('frame.language')||lang}catch{}
@@ -626,10 +633,10 @@ const stepTexts={
  clean:['Oude downloads opruimen…','Cleaning up old downloads…'],
  scan:['Fotomap lezen…','Reading your photo folder…'],
  scanned:['Fotomap lezen: # foto’s bekeken…','Reading your photo folder: # photos checked…'],
- album:['iCloud-album ‘@’ ophalen (# van %)…','Fetching iCloud album “@” (# of %)…'],
- guestAlbum:['Visitealbum ophalen bij iCloud…','Fetching the guest album from iCloud…'],
+ album:['Album ‘@’ ophalen (# van %)…','Fetching album “@” (# of %)…'],
+ guestAlbum:['Visitealbum ophalen…','Fetching the guest album…'],
  count:['Foto’s tellen in album ‘@’…','Counting photos in album “@”…'],
- download:['Foto’s downloaden van iCloud voor collage # van maximaal %…','Downloading photos from iCloud for slide # of up to %…'],
+ download:['Foto’s downloaden voor collage # van maximaal %…','Downloading photos for slide # of up to %…'],
  collage:['Collage # van maximaal % maken…','Making slide # of up to %…'],
  queue:['Collage # van maximaal % voor de volgende reeks maken…','Making slide # of up to % for the next slideshow…'],
  save:['Nieuwe reeks opslaan…','Saving the new slideshow…'],
@@ -722,6 +729,7 @@ el('evenMix').onclick=()=>{
  el('clouds').querySelector('input').focus()
  mixUI();el('form').oninput()
 }
+function albumService(a){return a.google?(en?'Google Photos':'Google Foto’s'):'iCloud'}
 function albumInfo(a){
  return a.photos<0?(en?'Empty or unavailable':'Leeg of niet bereikbaar'):a.photos==null?(en?'Not checked yet':'Nog niet gecontroleerd'):a.photos+(en?(a.photos===1?' photo':' photos'):(a.photos===1?' foto':' foto’s'))
 }
@@ -783,7 +791,7 @@ function albumListUI(){
    box.append(input,save);form.append(box);row.append(form)
    return row
   }
-  strong.textContent=a.name;info.textContent=albumInfo(a)+(shown?(en?' · in your slideshow':' · in je reeks'):'')
+  strong.textContent=a.name;info.textContent=albumService(a)+' · '+albumInfo(a)+(shown?(en?' · in your slideshow':' · in je reeks'):'')
   text.append(strong,info)
   const actions=document.createElement('div'),rename=document.createElement('button'),remove=document.createElement('button')
   actions.className='actions';rename.className='quiet';remove.className='quiet danger'
@@ -791,8 +799,8 @@ function albumListUI(){
   rename.setAttribute('aria-label',rename.textContent+': '+a.name);remove.setAttribute('aria-label',remove.textContent+': '+a.name)
   rename.onclick=()=>{editing=a.id;albumListUI();el('albumList').querySelector('input').select()}
   remove.onclick=()=>{
-   const question=en?'Remove album “'+a.name+'” ('+albumInfo(a).toLowerCase()+') from the app?'+(shown?' It is in your slideshow now.':'')+' The photos stay in iCloud.'
-    :'Album ‘'+a.name+'’ ('+albumInfo(a).toLowerCase()+') uit de app verwijderen?'+(shown?' Het staat nu in je reeks.':'')+' De foto’s in iCloud blijven bewaard.'
+   const question=en?'Remove album “'+a.name+'” ('+albumInfo(a).toLowerCase()+') from the app?'+(shown?' It is in your slideshow now.':'')+' The photos stay in '+albumService(a)+'.'
+    :'Album ‘'+a.name+'’ ('+albumInfo(a).toLowerCase()+') uit de app verwijderen?'+(shown?' Het staat nu in je reeks.':'')+' De foto’s in '+albumService(a)+' blijven bewaard.'
    if(confirm(question))albumAction('albumRemove',{id:a.id},en?'“'+a.name+'” removed.':'‘'+a.name+'’ is verwijderd.')
   }
   actions.append(rename,remove);row.append(text,actions)
@@ -806,7 +814,7 @@ async function albumAction(action,options,done){
   const r=signedIn(await fetch('/control',{method:'POST',headers:{'X-Frame':'1'},body:JSON.stringify({action,...options})}))
   if(!r.ok)throw Error(await r.text())
   // Voor het verversen, zodat een volgende naam blijft staan. / Before refreshing, so a next name is kept.
-  if(action==='albumAdd')el('albumForm').reset()
+  if(action==='albumAdd'){const from=el('albumFrom').value;el('albumForm').reset();el('albumFrom').value=from;linkUI()}
   await update()
   el('albumResult').textContent=done
   el('albumResult').scrollIntoView({block:'nearest'})
@@ -816,15 +824,26 @@ async function albumAction(action,options,done){
    taken:['Je hebt al een album met deze naam.','You already have an album with this name.'],
    known:['Deze albumlink staat al in de lijst.','This album link is already in the list.'],
    full:['Je kunt maximaal 30 albums bewaren.','You can keep up to 30 albums.'],
-   link:['Deze link werkt niet. Kopieer de openbare link van je gedeelde iCloud-album.','This link does not work. Copy the public link of your shared iCloud album.']}
+   link:['Deze link werkt niet. Kopieer de openbare link van je gedeelde album bij iCloud of Google Foto’s.','This link does not work. Copy the public link of your shared album in iCloud or Google Photos.']}
   el('albumResult').className='danger'
   el('albumResult').textContent=(reasons[e.message]||['Dat lukte niet. Probeer het opnieuw.','That did not work. Try again.'])[en?1:0]
   el('albumResult').scrollIntoView({block:'nearest'})
  }
 }
 el('manageAlbums').onclick=()=>{
- editing='';el('albumResult').textContent='';albumListUI()
+ editing='';el('albumResult').textContent='';albumListUI();linkUI()
  el('albums').showModal()
+}
+function linkUI(){
+ const google=el('albumFrom').value==='google'
+ el('link').placeholder=google?'https://photos.app.goo.gl/…':'https://photos.icloud.com/shared/album/…'
+ el('linkHint').textContent=t(google?'Open het album in Google Foto’s, kies Delen en daarna Link maken of Link kopiëren.':'Zet in Apple Foto’s bij het gedeelde album de openbare website aan en kopieer de link.')
+}
+el('albumFrom').onchange=linkUI
+// De link zelf bepaalt de bron, dus een verkeerde keuze houdt niets tegen. / The link itself decides, so a wrong choice blocks nothing.
+el('link').oninput=()=>{
+ const link=el('link').value,from=/^\s*https:\/\/photos\.(app\.goo\.gl|google\.com)\//.test(link)?'google':/icloud\.com\//.test(link)?'icloud':''
+ if(from&&from!==el('albumFrom').value){el('albumFrom').value=from;linkUI()}
 }
 el('closeAlbums').onclick=()=>el('albums').close()
 el('albums').onclose=()=>{editing='';el('albumForm').reset()}
@@ -849,7 +868,7 @@ function showEmpty(){
  el('caption').textContent=''
  const [title,text]=busy?(en?['Your collages are being made','The first time can take a few minutes.']:['Je collages worden gemaakt','De eerste keer kan dit een paar minuten duren.'])
  :found?(en?['No collages yet','Your photos were found. Make a new slideshow to see them here.']:['Nog geen collages','Je foto’s zijn gevonden. Maak een nieuwe reeks om ze hier te zien.'])
- :(en?['Choose your photos','Use a shared iCloud album or a folder on your NAS.']:['Kies je foto’s','Gebruik een gedeeld iCloud-album of een map op je NAS.'])
+ :(en?['Choose your photos','Use a shared album from iCloud or Google Photos, or a folder on your NAS.']:['Kies je foto’s','Gebruik een gedeeld album van iCloud of Google Foto’s, of een map op je NAS.'])
  const box=document.createElement('div'),strong=document.createElement('strong')
  box.className='empty';strong.textContent=title;box.append(strong,text)
  if(!busy&&!found){
@@ -891,7 +910,7 @@ async function loadDisk(){
   if(rev!==diskRevision||!el('disk').open)return
   el('diskTotal').textContent=bytes(total)+' / '+bytes(options.total*1000000)
   el('diskFree').textContent=bytes(free)
-  const labels=en?['iCloud downloads','Guest downloads','4K collages','Other']:['iCloud-downloads','Visitedownloads','4K-collages','Overig']
+  const labels=en?['Album downloads','Guest downloads','4K collages','Other']:['Albumdownloads','Visitedownloads','4K-collages','Overig']
   el('usage').replaceChildren()
   const warnings=[]
   sizes.rest=sizes.previews+sizes.temporary+sizes.other
@@ -1047,7 +1066,7 @@ function controls(){
  }
  el('remote').hidden=false
  el('guestBar').hidden=el('locked').hidden=!guest
- if(guest)el('guestMode').textContent=t('Visitestand actief')+(data.guestCloud?' · iCloud':'')+' · '+(data.guestMax>1?(en?'collages of up to ':'collages van maximaal ')+data.guestMax+(en?' photos':' foto’s'):(en?'one photo per slide':'één foto per dia'))
+ if(guest)el('guestMode').textContent=t('Visitestand actief')+(data.guestCloud?' · '+t('Gedeeld album').toLowerCase():'')+' · '+(data.guestMax>1?(en?'collages of up to ':'collages van maximaal ')+data.guestMax+(en?' photos':' foto’s'):(en?'one photo per slide':'één foto per dia'))
  el('fields').disabled=guest||saving
  const modes=en?{art:'In Art Mode',off:'Off',watching:'Someone is watching TV',unknown:'Not reachable right now'}:{art:'In Art Mode',off:'Uit',watching:'Er wordt tv gekeken',unknown:'Nu niet bereikbaar'}
  const v=data.television,linked=data.connected
@@ -1090,7 +1109,7 @@ async function control(action,options={}){
   if(diskPending){diskPending='';el('diskResult').textContent=en?'Action failed.':'Actie mislukt.'}
   sending=false;controls()
   if(el('television').open){tvFailure=(en?'This is not a local IP address, or the MAC address is incorrect.':'Dit is geen lokaal IP-adres, of het MAC-adres klopt niet.');controls();return}
-  if(el('picker').open){el('pickResult').textContent=options.link?t('Deze link werkt niet. Kopieer de openbare link van je gedeelde iCloud-album.'):(en?'Request failed. Try again.':'Opdracht mislukt. Probeer opnieuw.');return}
+  if(el('picker').open){el('pickResult').textContent=options.link?t('Deze link werkt niet. Kopieer de openbare link van je gedeelde album bij iCloud of Google Foto’s.'):(en?'Request failed. Try again.':'Opdracht mislukt. Probeer opnieuw.');return}
   failure=en?'Request failed. Try again.':'Opdracht mislukt. Probeer opnieuw.';controls()
  }
 }

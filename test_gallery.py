@@ -500,6 +500,32 @@ with patch.object(icloud,'fetch',side_effect=pages+[buf.getvalue()]):
     assert s.state['used']==1
 with patch.object(icloud,'fetch',side_effect=TimeoutError()):
     stamp=s.state['stamp'];s.refresh();assert stamp==s.state['stamp']
+# Google Foto's: korte en lange link, bladeren, geen video's. / Short and long link, paging, no videos.
+import gphotos
+for url in ['https://photos.google.com/album/abcdefghijkl','https://photos.google.com/share/AF1QipAbcdefgh','https://photos.app.goo.gl.fake/AbCdEf123456','https://photos.google.com.fake/share/AF1QipAbcdefgh?key=abcdefgh']:
+    try: icloud.token(url);raise AssertionError(url)
+    except ValueError:pass
+android=icloud.token(' https://photos.app.goo.gl/AbCdEf123456 ')
+assert android=='google:AbCdEf123456' and icloud.token('https://photos.google.com/share/AF1QipAbcdefgh?pli=1&key=Key_12345')=='google:AF1QipAbcdefgh:Key_12345'
+def google_reply(items,after=''):
+    return b")]}'\n\n"+json.dumps([['wrb.fr','snAcKc',json.dumps([None,items,after,['AF1QipAbcdefgh','Reis']]),None],['di',9]]).encode()
+base='https://lh3.googleusercontent.com/pw/'
+first=[['g1',[base+'one',4000,3000],1784930400000,'same1',7200000,1784930500000,{'1':[]}],['g2',[base+'film',1920,1080],1784930400000,'same2',0,0,{gphotos.VIDEO:[5000]}]]
+later=[['g3',[base+'old',800,600],-86400000,'same3',0,0]]
+calls=[]
+def google_net(op,url,body):
+    calls.append(body)
+    if 'goo.gl' in url:return b'https://consent.google.com/m?continue=https%3A%2F%2Fphotos.google.com%2Fshare%2FAF1QipAbcdefgh%3Fkey%3DKey_12345'
+    assert url==gphotos.PAGE
+    return google_reply(later) if json.loads(body[0][0][1])[1] else google_reply(first,'next')
+with patch.object(icloud.local_net,'request',side_effect=google_net):found=icloud.listing(android,'cloud')
+assert [json.loads(c[0][0][1]) for c in calls[1:]]==[['AF1QipAbcdefgh',None,None,'Key_12345'],['AF1QipAbcdefgh','next',None,'Key_12345']]
+assert [(p['date'],p['same'],p['url']) for p in found]==[('2026-07-24','same1',base+'one'+gphotos.SIZE),('1969-12-31','same3',base+'old'+gphotos.SIZE)]
+# Een storing halverwege levert nooit een half album op. / A failure halfway never yields half an album.
+with patch.object(icloud.local_net,'request',side_effect=[b'https://photos.google.com/share/AF1QipAbcdefgh?key=Key_12345',google_reply(first,'next'),b")]}'\n\n[[\"er\",null,null,null,null,400]]"]):
+    try:icloud.listing(android,'cloud');raise AssertionError()
+    except ValueError:pass
+print('Google Foto’s OK / Google Photos OK')
 print('Seizoen en iCloud OK / season, fallback, cloud pagination, cache, legacy, credential redaction and errors OK')
 
 # A guest album must never replace the normal album credentials.
@@ -604,6 +630,11 @@ for bad,reason in [(dict(name=' ',link=kids),b'name'),(dict(name='mijn ICLOUD-al
     answer=album('albumAdd',**bad)
     assert b'400 Bad Request' in answer and answer.endswith(b'\r\n\r\n'+reason),reason
 assert b'401 Unauthorized' in request('/control',False,json.dumps(dict(action='albumAdd',name='Kids',link=kids)))
+assert b'200 OK' in album('albumAdd',name='Android',link='https://photos.app.goo.gl/AbCdEf123456')
+third=list(s.library)[-1]
+shown=next(a for a in state_now()['clouds'] if a['id']==third)
+assert shown['google'] and s.library[third]['key']==android and b'AbCdEf123456' not in request('/state')
+assert b'200 OK' in album('albumRemove',id=third)
 assert b'200 OK' in album('albumAdd',name=' Kids  2026 ',link=kids) and s.making.jobs[-1]['action']=='count'
 second=next(i for i in s.library if i!=main)
 assert g.load(s.ALBUMS,{})[second]==dict(name='Kids 2026',key=old) and s.cfg['clouds']==[main]
@@ -1066,7 +1097,9 @@ with patch.object(s,'catalog',{p['id']:p for p in pool[:40]}):
         groups.add(frozenset(ids))
     # Elke lay-out toont dezelfde foto's, tot je om andere vraagt. / Every layout shows the same photos until you ask for others.
     assert len(groups)==1 and sample(6)[1] not in groups
-    assert sample()[0]==sample()[0]!=sample(style='Galerie')[0]
+    # Alleen het beeld vergelijken: de kop bevat de tijd. / Compare the image only: the header holds the time.
+    picture=lambda **kw:sample(**kw)[0].split(b'\r\n\r\n',1)[1]
+    assert picture()==picture()!=picture(style='Galerie')
     for count in range(1,7):assert min(count,3)<=len(sample(count=count)[1])<=count
     assert len({sample(turn,layout='Afwisselend')[2] for turn in range(6)})==6
     for wrong in (dict(layout='Anders'),dict(style='red'),dict(gap=121),dict(count=7),dict(count=0),dict(turn=-1),dict(turn='x')):

@@ -6,6 +6,11 @@
 
 - Kies je een lay-out, dan verschijnt eronder meteen een voorbeeldcollage met foto's uit je opgeslagen fotobron. Je huidige reeks en de tv veranderen pas als je opslaat. Klik door de lay-outs om ze met dezelfde foto's te vergelijken, kies **Andere foto's** voor een nieuwe greep, of klik op het voorbeeld om het groot te zien. Een andere achtergrond, tussenruimte of een ander aantal foto's zie je er ook in terug. / When you choose a layout, a sample collage with photos from your saved source appears right below it. Your current slideshow and the TV only change when you save. Click through the layouts to compare them with the same photos, choose **Other photos** for a new pick, or click the sample to see it large. It also shows changes to the background, spacing and number of photos.
 
+### Gedeelde albums van Android / Shared albums from Android
+
+- Naast iCloud kun je nu ook gedeelde albums van Google Foto's toevoegen, met de openbare link die je op een Android-toestel maakt. Je kunt ze met iCloud-albums mengen en ook voor visite gebruiken. Video's worden overgeslagen. / Besides iCloud you can now add shared Google Photos albums, using the public link you create on an Android device. You can mix them with iCloud albums and use them for guests too. Videos are skipped.
+- Google heeft hier geen officiële koppeling voor. Verandert Google de openbare albumpagina, dan kan een aanpassing van de app nodig zijn. / Google offers no official interface for this. If Google changes the public album page, the app may need an update.
+
 ### De app blijft bruikbaar tijdens het werk / The app stays usable while it works
 
 - Collages maken en collages naar de tv sturen zijn nu twee aparte achtergrondtaken. Ze kunnen tegelijk lopen en houden de knoppen niet meer tegen. Een opdracht die moet wachten, staat onder de voortgang bij **Hierna**. / Making slides and sending them to the TV are now two separate background tasks. They can run at the same time and no longer lock the controls. A command that has to wait is listed under the progress as **Next**.

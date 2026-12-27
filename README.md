@@ -2,7 +2,7 @@
 
 **Nederlands** · [English](#english) · [Download develop](https://github.com/Dylan2531/Frame-TV-Moments/archive/refs/heads/develop.zip)
 
-Maak 4K-collages voor Samsung The Frame met foto's van je NAS of een gedeeld iCloud-album. Bekijk het resultaat in je browser. Koppel de tv rechtstreeks via **Mijn televisie**.
+Maak 4K-collages voor Samsung The Frame met foto's van je NAS of een gedeeld album van iCloud of Google Foto's. Bekijk het resultaat in je browser. Koppel de tv rechtstreeks via **Mijn televisie**.
 
 **[Opslagbeheer](INSTALL.md#opslagbeheer)** geeft inzicht in het ruimtegebruik en de instelbare cachelimieten. De bronmap blijft alleen-lezen.
 
@@ -10,17 +10,17 @@ Maak 4K-collages voor Samsung The Frame met foto's van je NAS of een gedeeld iCl
 
 | Doel | Startpunt | Wat je nodig hebt |
 | --- | --- | --- |
-| Dagelijks gebruik | [Installeren op de NAS](INSTALL.md#1-nas) | Docker Compose, een fotomap of een openbaar gedeeld iCloud-album |
+| Dagelijks gebruik | [Installeren op de NAS](INSTALL.md#1-nas) | Docker Compose, een fotomap of een openbaar gedeeld album van iCloud of Google Foto's |
 | Volledige app testen | [OrbStack-test](TESTING.md#nederlands) | Mac met OrbStack, 24 meegeleverde testbeelden |
 | Alleen collages proberen | [Offline demo](TESTING.md#offline-testen--offline-testing) | Een browser en het uitgepakte HTML-bestand |
 
 Je kunt de app zonder Mac of Home Assistant op je NAS draaien. **Nu synchroniseren** (zonder tv: **Nieuwe foto's zoeken**) controleert de bron direct en werkt een gekoppelde tv alleen bij in Art Mode. Alleen **Nu tonen op tv** mag de tv wekken of het kijken onderbreken. [Lees hoe je de tv koppelt](INSTALL.md#2-samsung-the-frame-rechtstreeks-koppelen).
 
-Met **Foto's voor visite** kies je maximaal 60 foto's of een tijdelijk iCloud-album. Toon losse beelden of laat de app het aantal foto's per collage variëren tot het gekozen maximum. **Normale reeks hervatten** gebruikt weer je eigen instellingen.
+Met **Foto's voor visite** kies je maximaal 60 foto's of een tijdelijk gedeeld album. Toon losse beelden of laat de app het aantal foto's per collage variëren tot het gekozen maximum. **Normale reeks hervatten** gebruikt weer je eigen instellingen.
 
 ### Lokaal netwerk
 
-De webapp, beeldverwerking en tv-bediening draaien lokaal. Alleen voor iCloud-albums gebruikt de draaiende applicatie internet. De [installatiehandleiding](INSTALL.md#netwerk-en-afscherming) beschrijft de toegestane verbindingen en de eisen aan de Linux-container.
+De webapp, beeldverwerking en tv-bediening draaien lokaal. Alleen voor gedeelde albums van iCloud of Google Foto's gebruikt de draaiende applicatie internet. De [installatiehandleiding](INSTALL.md#netwerk-en-afscherming) beschrijft de toegestane verbindingen en de eisen aan de Linux-container.
 
 ### Zelfstandig op de NAS
 
@@ -45,11 +45,11 @@ Het script bouwt de app, maakt 24 testbeelden en controleert de aanmelding en vo
 
 ### English
 
-Create 4K collages for Samsung The Frame from NAS photos or a shared iCloud album. Preview the results in your browser and optionally sync the JPEGs to the TV over your local network.
+Create 4K collages for Samsung The Frame from NAS photos or a shared iCloud or Google Photos album. Preview the results in your browser and optionally sync the JPEGs to the TV over your local network.
 
 ### Standalone NAS
 
-Follow the [NAS setup](INSTALL.md#nas-installation). Add one or more public shared iCloud albums by name in the web app and tick the ones to show. The NAS checks for changes every 15 minutes without a Mac. Anyone with the link can view the album.
+Follow the [NAS setup](INSTALL.md#nas-installation). Add one or more public shared iCloud or Google Photos albums by name in the web app and tick the ones to show. The NAS checks for changes every 15 minutes without a Mac. Anyone with the link can view the album.
 
 For a local library, choose the NAS folder instead. Run `python3 package_nas.py` in the repository to build `Frame-TV-Moments-NAS.zip` with empty data folders. Use the full repository for OrbStack or the [offline demo](TESTING.md#offline-testen--offline-testing).
 
@@ -86,7 +86,7 @@ The script builds the app, creates 24 sample images and checks authentication an
 | app.webmanifest, sw.js, icon-*.png | Installeren op je telefoon | Phone installation |
 | storage.py | Opslagbudget en gecontroleerd opruimen | Storage budget and managed cleanup |
 | designs.py | Lay-outs voor de collages | Collage designs |
-| gallery.py, icloud.py | Selectie, collages en albumimport | Selection, rendering and album imports |
+| gallery.py, icloud.py, gphotos.py | Selectie, collages en albumimport | Selection, rendering and album imports |
 | test_gallery.py, ui-test.cjs, .github/workflows/test.yml | Automatische controles | Automated checks |
 | package_nas.py | NAS-installatiepakket maken | Build the NAS archive |
 | offline.py, offline.js, offline-test.cjs | Zelfstandige demo en browsertest | Offline demo and browser test |

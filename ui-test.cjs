@@ -76,6 +76,11 @@ const assert=require('node:assert/strict')
     await page.click('#addAlbum')
     await page.locator('#albumList li').filter({hasText:name}).waitFor()
    }
+   // Een Google-link zet de keuze zelf op Android / A Google link switches the choice to Android
+   assert.equal(await page.inputValue('#albumFrom'),'icloud')
+   await page.fill('#link','https://photos.app.goo.gl/AbCdEf123456')
+   assert.equal(await page.inputValue('#albumFrom'),'google')
+   await page.selectOption('#albumFrom','icloud')
    await page.fill('#albumName','kids');await page.fill('#link','https://www.icloud.com/sharedalbum/#B12zzzzzzz')
    await page.click('#addAlbum')
    await page.waitForSelector('#albumResult.danger')

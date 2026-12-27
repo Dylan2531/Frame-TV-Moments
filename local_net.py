@@ -11,7 +11,7 @@ import sys
 import threading
 import time
 from urllib.error import HTTPError
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 from urllib.request import build_opener, ProxyHandler, HTTPRedirectHandler, Request
 
 PRIVATE=tuple(ipaddress.ip_network(n) for n in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16'))
@@ -23,12 +23,13 @@ def address(value):
     if not any(ip in net for net in PRIVATE):raise ValueError('local IPv4 required')
     return str(ip)
 
-def apple_url(url,post=False):
+def album_url(url,post=False):
     u=urlsplit(url)
     if u.scheme!='https' or u.fragment or not re.fullmatch(r'[a-z0-9.-]+(?::443)?',u.netloc,re.I):
         raise ValueError('HTTPS only')
     host=u.hostname
     if post:
+        if host=='photos.google.com' and u.path=='/_/PhotosUi/data/batchexecute' and not u.query:return
         if (re.fullmatch(r'(?:ckdatabasews|[a-z0-9-]+-ckdatabasews)\.icloud\.com',host)
             and u.path in ('/database/1/com.apple.photos.cloud/production/public/records/resolve',
                            '/database/1/com.apple.photos.cloud/production/shared/changes/zone')):
@@ -38,23 +39,32 @@ def apple_url(url,post=False):
             return
     elif re.fullmatch(r'(?:[a-z0-9-]+\.)+icloud-content\.com|(?:[a-z0-9-]+-sharedstreams|[a-z0-9-]+-content|cdn)\.icloud\.com',host):
         return
+    elif host=='photos.app.goo.gl' and re.fullmatch(r'/[\w-]{6,80}',u.path,re.ASCII) and not u.query:return
+    elif host=='lh3.googleusercontent.com' and re.fullmatch(r'/(?:pw/)?[\w-]{20,}=[\w-]+',u.path,re.ASCII) and not u.query:return
     raise ValueError('destination not permitted')
 
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self,*args):return None
 
-def apple(url,body):
-    apple_url(url,body is not None)
+def album(url,body):
+    album_url(url,body is not None)
     headers={'User-Agent':'Frame-TV-Moments/1.2'}
     if body is not None:
         headers['Content-Type']='application/json'
         if '/database/' in url:
             headers.update({'Content-Type':'text/plain;charset=UTF-8','Origin':'https://photos.icloud.com','Referer':'https://photos.icloud.com/'})
-    req=Request(url,None if body is None else json.dumps(body).encode(),headers)
+    google=body is not None and urlsplit(url).hostname=='photos.google.com'
+    if google:headers['Content-Type']='application/x-www-form-urlencoded;charset=UTF-8'
+    payload=None if body is None else json.dumps(body)
+    if google:payload=urlencode({'f.req':payload})
+    req=Request(url,None if payload is None else payload.encode(),headers)
     try:
         with build_opener(ProxyHandler({}),NoRedirect).open(req,timeout=25) as f:
             raw=f.read(40_000_001)
     except HTTPError as exc:
+        # Een korte Google-link: geef het adres terug, volg het niet. / A short Google link: report the address, do not follow it.
+        if exc.code in (301,302,303,307,308) and urlsplit(url).hostname=='photos.app.goo.gl':
+            return {},(exc.headers.get('Location') or '').encode()
         if exc.code!=330:raise
         return dict(redirect=exc.headers.get('X-Apple-MMe-Host') or json.loads(exc.read(4096))['X-Apple-MMe-Host']),b''
     if len(raw)>40_000_000:raise ValueError('size')
@@ -77,8 +87,8 @@ def discover():
 
 def dispatch(task):
     op=task['op']
-    if op=='apple':
-        meta,raw=apple(task['url'],task['body'])
+    if op=='album':
+        meta,raw=album(task['url'],task['body'])
         return meta,raw,None
     if op=='discover':return {'found':discover()},b'',None
     host=address(task['host'])
@@ -136,7 +146,7 @@ def request(op,**args):
     if meta.get('error'):raise ConnectionError('network request refused or failed')
     if fds:return socket.socket(fileno=fds[0])
     if meta.get('redirect'):raise HTTPError(args['url'],330,'album host',{'X-Apple-MMe-Host':meta['redirect']},None)
-    if op=='apple':return raw
+    if op=='album':return raw
     return meta
 
 def tcp(host,port,timeout):

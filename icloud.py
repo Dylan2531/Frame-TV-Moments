@@ -1,19 +1,24 @@
-"""Openbaar album zonder Apple ID. / Public album reader. No Apple ID, cookies, or local filenames from the network."""
+"""Openbaar album zonder Apple ID. / Public album reader. No Apple ID, cookies, or local filenames from the network.
+
+Albums van Google Foto's gaan via gphotos.py. / Google Photos albums go through gphotos.py.
+"""
 import io, hashlib, json, os, re, string, uuid
 from datetime import datetime, timezone
 from urllib.parse import urlencode
-import local_net
+import gphotos, local_net
 from urllib.error import HTTPError
 from PIL import Image
 
 def token(link):
+    try:return gphotos.token(link)
+    except ValueError:pass
     m=re.fullmatch(r'https://(?:(?:www\.)?icloud\.com/(?:sharedalbum|photos)/#?|photos\.icloud\.com/shared/album/)([\w-]{6,160})(?:[?#/].*)?',link.strip(),re.ASCII)
     if not m: raise ValueError('link')
     return m[1]
 
 def fetch(url,body=None):
-    local_net.apple_url(url,body is not None)
-    raw=local_net.request('apple',url=url,body=body)
+    local_net.album_url(url,body is not None)
+    raw=local_net.request('album',url=url,body=body)
     return json.loads(raw) if body is not None else raw
 
 def modern(key):
@@ -88,7 +93,8 @@ def date_prefix(value):
     except (ValueError,OSError,OverflowError):return 'unknown'
 
 def listing(key,kind):
-    readers=(legacy,modern) if len(key)<=16 else (modern,legacy)
+    if gphotos.is_google(key):readers=(gphotos.items,)
+    else:readers=(legacy,modern) if len(key)<=16 else (modern,legacy)
     for reader in readers:
         try:
             items=reader(key)

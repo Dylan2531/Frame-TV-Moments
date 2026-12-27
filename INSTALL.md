@@ -4,7 +4,7 @@
 
 ## Nederlands
 
-De NAS haalt de foto’s zelf op. Je Mac mag uitstaan. Laat Docker en de NAS draaien. Na de bouw kan de app met een lokale fotomap zonder internet werken. Voor een iCloud-album is internet nodig. De container start na een herstart vanzelf, tenzij je hem handmatig hebt gestopt. Bewaar de map `data` met de instellingen en de geheime albumcode. De NAS leest het album bij het starten, daarna elk kwartier en bij **Nu synchroniseren**. Bij een bestaande installatie blijft de eerder gekozen bron actief tot je die wijzigt.
+De NAS haalt de foto’s zelf op. Je Mac mag uitstaan. Laat Docker en de NAS draaien. Na de bouw kan de app met een lokale fotomap zonder internet werken. Voor een gedeeld album van iCloud of Google Foto’s is internet nodig. De container start na een herstart vanzelf, tenzij je hem handmatig hebt gestopt. Bewaar de map `data` met de instellingen en de geheime albumcode. De NAS leest het album bij het starten, daarna elk kwartier en bij **Nu synchroniseren**. Bij een bestaande installatie blijft de eerder gekozen bron actief tot je die wijzigt.
 
 Maak eerst een test met 8–12 foto's, waarvan enkele staand. Je kunt de webpagina en de uitvoer bekijken voordat je de tv koppelt. De TV blijft je eigen wisseltijd gebruiken.
 
@@ -15,7 +15,7 @@ Bij de eerste bouw haalt Docker het Python-basisimage en de beeldbibliotheken Pi
 - De webinterface gebruikt alleen meegeleverde bestanden. De app luistert op het ingestelde NAS-adres. Publiceer poort 8787 uitsluitend op je vertrouwde netwerk.
 - Het Python-app-proces krijgt een vooraf gemaakte luistersocket. Linux blokkeert het aanmaken van nieuwe netwerksockets en zelfstandig verbinden vóór de beeldbibliotheken worden geladen. Een klein proces met alleen de Python-standaardbibliotheek opent de toegestane verbindingen.
 - De tv gebruikt een privé-IPv4-adres, TCP 8001 en 8002 en de door de tv aangewezen lokale overdrachtspoort. Na de eerste koppeling wordt de certificaatvingerafdruk gecontroleerd. Bij een gewijzigd certificaat ontkoppel je de tv en controleer je het adres voordat je opnieuw koppelt. Apparaatdetectie gebruikt lokale SSDP-multicast en Wake-on-LAN gebruikt UDP 9.
-- Bij een gedeeld iCloud-album of visitealbum gebruikt de NAS DNS en HTTPS voor Apple-albuminformatie, downloadadressen, miniaturen en foto's. De toegestane hosts en API-paden staan in `local_net.apple_url`. HTTP, andere bestemmingen, omleidingen en automatische proxyinstellingen zijn geblokkeerd. Wijzigingen bij Apple kunnen een aanpassing van deze lijst vereisen.
+- Bij een gedeeld iCloud-album of visitealbum gebruikt de NAS DNS en HTTPS voor Apple-albuminformatie, downloadadressen, miniaturen en foto's. Voor een album van Google Foto’s gebruikt de NAS alleen photos.app.goo.gl, photos.google.com en lh3.googleusercontent.com. De toegestane hosts en API-paden staan in `local_net.album_url`. HTTP, andere bestemmingen, omleidingen en automatische proxyinstellingen zijn geblokkeerd. Wijzigingen bij Apple of Google kunnen een aanpassing van deze lijst vereisen.
 - De app heeft geen externe weerfunctie, statistiekdienst of online tv-bediening. Het procesfilter is geen firewall voor de hele NAS of tv. Het netwerkproces zelf heeft internettoegang. Gebruik voor onafhankelijk netwerktoezicht ook de firewall van je eigen netwerk.
 
 ### Bijwerken en terugzetten
@@ -30,12 +30,16 @@ GitHub bouwt en test bij elke wijziging op `main` een image voor Intel en ARM: `
 ### Rechtstreeks vanaf een openbaar iCloud-album
 Maak in Apple Foto’s een apart gedeeld album, bijvoorbeeld Frame TV. Schakel in de albumdetails de openbare website in of kies de openbare weblink die zonder Apple-login in een privévenster te bekijken is. Een privé-uitnodiging of tijdelijke link naar losse foto's is hiervoor ongeschikt. Iedereen met de openbare link kan meekijken. Plak de link uitsluitend in de eigen beveiligde beheeromgeving. Gebruik bij voorkeur HTTPS via je eigen reverse proxy, want de ingebouwde HTTP-server versleutelt het verkeer niet.
 
-Kies Fotobron → Gedeelde iCloud-albums → Album toevoegen. Geef het album een naam, bijvoorbeeld Kids of Alle reizen, en plak de link. Vink daarna één of meer albums aan en klik op Opslaan en reeks maken. Bij meer dan één album bepaal je met de schuifjes welk deel van de foto's uit elk album komt. Op 0% doet een album niet mee. Een foto komt hooguit één keer in een reeks, dus een klein album kan zijn deel niet altijd halen. De andere albums vullen dan aan. Via Albums beheren wijzig je de naam of verwijder je een album. Is een van de gekozen albums tijdelijk onbereikbaar, dan blijft de vorige reeks staan tot de ingestelde tijd voor een nieuwe reeks om is. Ondersteunde vormen zijn photos.icloud.com/shared/album/… en www.icloud.com/sharedalbum/#… . De NAS heeft internet nodig, geen Mac of Apple-wachtwoord. De eerste download kan lang duren. Elke 15 minuten wordt opnieuw gekeken. De Apple-koppeling gebruikt ongedocumenteerde interfaces. Live werking is nog te testen. Een leeg of onbereikbaar album behoudt de laatste reeks, ook na intrekken van een link. Opslagbeheer regelt de bewaartermijn van downloads.
+Kies Fotobron → Gedeelde albums → Album toevoegen. Geef het album een naam, bijvoorbeeld Kids of Alle reizen, en plak de link. Vink daarna één of meer albums aan en klik op Opslaan en reeks maken. Bij meer dan één album bepaal je met de schuifjes welk deel van de foto's uit elk album komt. Op 0% doet een album niet mee. Een foto komt hooguit één keer in een reeks, dus een klein album kan zijn deel niet altijd halen. De andere albums vullen dan aan. Via Albums beheren wijzig je de naam of verwijder je een album. Is een van de gekozen albums tijdelijk onbereikbaar, dan blijft de vorige reeks staan tot de ingestelde tijd voor een nieuwe reeks om is. Ondersteunde vormen zijn photos.icloud.com/shared/album/… en www.icloud.com/sharedalbum/#… . De NAS heeft internet nodig, geen Mac of Apple-wachtwoord. De eerste download kan lang duren. Elke 15 minuten wordt opnieuw gekeken. De Apple-koppeling gebruikt ongedocumenteerde interfaces. Live werking is nog te testen. Een leeg of onbereikbaar album behoudt de laatste reeks, ook na intrekken van een link. Opslagbeheer regelt de bewaartermijn van downloads.
 
-De geheime linkcodes staan lokaal in data/albums.json. Een link uit een eerdere versie (data/album.key) wordt automatisch overgenomen. Verwijder een album via Albums beheren om de verbinding te stoppen. De cache in data/icloud blijft dan bestaan. Gebruik zo nodig Cache leegmaken en controleer ook de uitvoer, previews en tv. Schakel de openbare website apart bij Apple uit. Deel de map data nooit. Gebruik voor openbare broncode alleen de bestanden uit de schone distributie. Kies voor publicatie zelf een passende licentie.
+### Gedeeld album van een Android-toestel
+Open het album in Google Foto’s, kies Delen en maak of kopieer de link. Kies in de app bij Album toevoegen voor Android (Google Foto’s) en plak de link. Ondersteunde vormen zijn photos.app.goo.gl/… en photos.google.com/share/…?key=… . Een Google-account is niet nodig, maar delen via een link moet aanstaan. Iedereen met de link kan het album bekijken. Mengen, seizoenen en visite werken hetzelfde als bij iCloud. Video’s worden overgeslagen. Google biedt hiervoor geen officiële koppeling, dus een wijziging bij Google kan een update van de app vereisen.
+
+### Albumlinks en cache
+De geheime linkcodes staan lokaal in data/albums.json. Een link uit een eerdere versie (data/album.key) wordt automatisch overgenomen. Verwijder een album via Albums beheren om de verbinding te stoppen. De cache in data/icloud blijft dan bestaan. Gebruik zo nodig Cache leegmaken en controleer ook de uitvoer, previews en tv. Schakel het openbaar delen apart uit bij Apple of Google. Deel de map data nooit. Gebruik voor openbare broncode alleen de bestanden uit de schone distributie. Kies voor publicatie zelf een passende licentie.
 
 ### Slimme fotoselectie
-Foto’s uit dit seizoen eerst staat standaard aan en werkt los van achtergrondkleur. Winter is december t/m februari, lente maart t/m mei, zomer juni t/m augustus, herfst september t/m november. Voor lokale bestanden gebruikt de app EXIF-gegevens of een datum in de bestandsnaam. Bij iCloud gebruikt de app de datum uit Apples albuminformatie. Datumloze foto's kunnen aanvullen. Het systeem herkent geen sneeuw of strand en gaat uit van Nederlandse seizoenen.
+Foto’s uit dit seizoen eerst staat standaard aan en werkt los van achtergrondkleur. Winter is december t/m februari, lente maart t/m mei, zomer juni t/m augustus, herfst september t/m november. Voor lokale bestanden gebruikt de app EXIF-gegevens of een datum in de bestandsnaam. Bij gedeelde albums gebruikt de app de datum uit de albuminformatie van Apple of Google. Datumloze foto's kunnen aanvullen. Het systeem herkent geen sneeuw of strand en gaat uit van Nederlandse seizoenen.
 
 Met de seizoensvoorkeur aan krijgt iedere foto maximaal één plek per reeks. Eerst komen passende maanden uit alle jaren, met voorrang voor ongebruikte en daarna het langst geleden gekozen beelden. Foto’s van verschillende dagen krijgen waar mogelijk een eigen plaats in de collage. Daarna volgen reservemateriaal uit nabije maanden, datumloze beelden en andere seizoenen. Bij te weinig materiaal kan de laatste collage kleiner zijn. Een kleine wintercollectie kan dagelijks terugkomen. Bij voldoende winterbeelden blijven andere seizoenen buiten de selectie. Schakel de voorkeur uit voor een volledige rotatie van alle foto's.
 
@@ -53,7 +57,7 @@ Gebruik Docker met Compose v2 of nieuwer. Bouw vanuit de uitgepakte develop-map.
        docker compose logs --tail 50
 
 4. Open http://IP-VAN-DE-NAS:8787 en log in met je eigen wachtwoord. De ingebouwde webserver gebruikt HTTP zonder versleuteling. Gebruik alleen op een afgeschermd, vertrouwd netwerk, liefst achter een HTTPS-proxy. Zet geen poort open naar internet. Bescherm .env en de mappen met privéfoto's. De app heeft geen toegang tot Docker of Apple-inloggegevens nodig.
-5. Kies de fotobron. **Gedeelde iCloud-albums** is de standaard bij een nieuwe installatie. Voeg een album toe met een naam en de openbare link. Voor lokaal gebruik kies je **Map op de NAS** en zet je foto's in `photos`.
+5. Kies de fotobron. **Gedeelde albums** is de standaard bij een nieuwe installatie. Voeg een album toe met een naam en de openbare link. Voor lokaal gebruik kies je **Map op de NAS** en zet je foto's in `photos`.
 6. Kies het maximum en de stijl. Klik op **Opslaan en reeks maken**. Controleer de voorvertoning en open een JPEG in `output` voordat je de tv koppelt. De voorvertoning toont de gegenereerde reeks. De tv-status staat bij **Mijn televisie**.
 
 ## Inloggen en op je telefoon zetten
@@ -86,7 +90,7 @@ Open **Opslagbeheer** onder de fotoreeks. De limieten staan bij **Limieten en op
 | Instelling | Standaard | Werking |
 |---|---:|---|
 | Maximaal voor de app | 2.000 MB | Inclusief de oude én de nieuwe reeks tijdens het maken van collages |
-| iCloud-downloads | 1.000 MB | Gedownloade foto's uit de normale bron |
+| Albumdownloads | 1.000 MB | Gedownloade foto's uit de normale bron |
 | Visitedownloads | 500 MB | Gedownloade foto's uit tijdelijke albums |
 | Altijd vrijhouden | 2.000 MB | Ruimte die vrij moet blijven voor andere toepassingen |
 | Ongebruikt bewaren | 7 dagen | Sinds het laatste gebruik voor een collage |
@@ -113,7 +117,7 @@ Houd `photos`, `data` en `output` strikt gescheiden. Plaats eigen foto's uitslui
 
 ### Gedeeld album voor visite
 
-Kies Foto’s voor visite → Gedeeld iCloud-album. Plak de openbare albumlink en kies eventueel collages. Album tonen gebruikt maximaal 60 unieke foto's, met de recentste bekende opnamedatums eerst. De app controleert elk kwartier op wijzigingen, of meteen via Nu synchroniseren. Via Zelf foto’s kiezen kun je daarna een vaste selectie uit dit album tonen. Normale reeks hervatten wist bij succes de tijdelijke sleutel in data/guest-album.key. Standaard worden beheerde visitedownloads dan ook opgeruimd. Stop openbaar delen apart bij Apple. Iedereen met de link kan het album bekijken.
+Kies Foto’s voor visite → Gedeeld album. Plak de openbare albumlink van iCloud of Google Foto’s en kies eventueel collages. Album tonen gebruikt maximaal 60 unieke foto's, met de recentste bekende opnamedatums eerst. De app controleert elk kwartier op wijzigingen, of meteen via Nu synchroniseren. Via Zelf foto’s kiezen kun je daarna een vaste selectie uit dit album tonen. Normale reeks hervatten wist bij succes de tijdelijke sleutel in data/guest-album.key. Standaard worden beheerde visitedownloads dan ook opgeruimd. Stop openbaar delen apart bij Apple of Google. Iedereen met de link kan het album bekijken.
 
 ## 2. Samsung The Frame rechtstreeks koppelen
 
@@ -193,7 +197,7 @@ The source check runs roughly every 15 minutes. The generation interval controls
 
 ### Shared guest album
 
-Choose Guest photos → Shared iCloud album and paste the public album URL. Show album uses up to 60 unique photos, newest known dates first. Sync now refreshes immediately. Successful resume removes the guest key and clears managed guest downloads by default. Disable public sharing separately at Apple. Anyone with the link can view the album.
+Choose Guest photos → Shared album and paste the public iCloud or Google Photos album URL. Show album uses up to 60 unique photos, newest known dates first. Sync now refreshes immediately. Successful resume removes the guest key and clears managed guest downloads by default. Disable public sharing separately at Apple or Google. Anyone with the link can view the album.
 
 ### Pair Samsung The Frame directly
 
@@ -203,9 +207,13 @@ Sync only transfers files in confirmed Art Mode. Only **Show on TV now** may sen
 
 ### Public iCloud album
 
-Enable the public website for a dedicated shared album. Anyone with the URL can view it. Check the URL in a private window. Use a public photos.icloud.com/shared/album/… or www.icloud.com/sharedalbum/#… link, not an invitation. Choose Shared iCloud albums → Add album, enter a name and paste the link. Tick one or more albums and save. With more than one album, the sliders set how much of the slideshow comes from each; 0% leaves an album out. A photo appears at most once per slideshow, so a small album may not reach its share. The others then fill in. Use Manage albums to rename or remove them. No Apple ID is required. Internet access is needed. The unofficial Apple interfaces may change. Test with non-sensitive images first.
+Enable the public website for a dedicated shared album. Anyone with the URL can view it. Check the URL in a private window. Use a public photos.icloud.com/shared/album/… or www.icloud.com/sharedalbum/#… link, not an invitation. Choose Shared albums → Add album, enter a name and paste the link. Tick one or more albums and save. With more than one album, the sliders set how much of the slideshow comes from each; 0% leaves an album out. A photo appears at most once per slideshow, so a small album may not reach its share. The others then fill in. Use Manage albums to rename or remove them. No Apple ID is required. Internet access is needed. The unofficial Apple interfaces may change. Test with non-sensitive images first.
 
 The first import may take time. The app polls every 15 minutes. An empty or unreachable album preserves previous slides. Storage settings control cache retention. If one of the chosen albums is briefly unreachable, the previous slides stay until the next set is due. The links are kept in `data/albums.json`; a link from an earlier version (`data/album.key`) is adopted automatically. Remove an album under Manage albums to disconnect it. Disable public sharing separately at Apple. To remove copies, stop the container and inspect `data/icloud`, previews, output and the TV.
+
+### Shared Google Photos album (Android)
+
+Open the album in Google Photos, choose Share and create or copy the link. In the app choose Add album → Android (Google Photos) and paste the photos.app.goo.gl/… or photos.google.com/share/…?key=… link. No Google account is needed, but link sharing must be on. Anyone with the link can view the album. Mixing, seasons and guest mode work as with iCloud. Videos are skipped. The NAS only contacts photos.app.goo.gl, photos.google.com and lh3.googleusercontent.com for this. Google offers no official interface, so a change at Google may require an app update.
 
 ### Selection and privacy
 
