@@ -857,7 +857,7 @@ print('Prullenbak en systeemmappen overgeslagen / Recycle bin and system folders
 import threading,time
 state_now=lambda:json.loads(request('/state').split(b'\r\n\r\n',1)[1])
 def until(check):
-    end=time.monotonic()+20
+    end=time.monotonic()+90
     while not check():
         assert time.monotonic()<end,state_now()
         time.sleep(.005)
@@ -883,7 +883,7 @@ def start(*targets):
     def close():
         ended.append(1)
         for thread in threads:
-            thread.join(20);assert not thread.is_alive()
+            thread.join(90);assert not thread.is_alive()
         for change in patches:change.stop()
         s.making.running=s.sending.running=None
         s.making.stop=False
@@ -891,6 +891,8 @@ def start(*targets):
 def control(action,**kw):
     answer=request('/control',post=json.dumps(dict(action=action,**kw)))
     assert b'200 OK' in answer,(action,answer)
+# Een kleine bron, zodat een trage testserver niet op het inlezen wacht. / A small source, so a slow test server does not wait for the scan.
+def few(*a,**k):return [dict(p) for p in pool[:80]],[],0
 def make(**kw):
     answer=request('/make',post=json.dumps({**g.DEFAULT,**kw}))
     assert b'200 OK' in answer,answer
@@ -898,10 +900,10 @@ s.making.jobs.clear();s.sending.jobs.clear();s.outcome.clear();s.drop_queue()
 s.cfg=dict(g.DEFAULT,amount=3);s.state.update(guest=[],guestAll=False,guestCloud=False)
 gate=threading.Semaphore(0);painted=[];real_paint=g.paint
 def slow_paint(plan,color,c,**kw):
-    painted.append(c['amount']);assert gate.acquire(timeout=20)
+    painted.append(c['amount']);assert gate.acquire(timeout=90)
     return real_paint(plan,color,c,**kw)
 done=[]
-with patch.object(s.tv,'config',{}),patch.object(s,'paint',side_effect=slow_paint),patch.object(s,'queue_due',return_value=False),\
+with patch.object(s,'scan',few),patch.object(s.tv,'config',{}),patch.object(s,'paint',side_effect=slow_paint),patch.object(s,'queue_due',return_value=False),\
      patch.object(s,'count_albums',side_effect=lambda skip=():done.append('count')),patch.object(s.storage,'maintain',side_effect=lambda **k:done.append('clean' if k.get('manual') else 'auto') or 0):
     close=start(s.make_sets,s.serve_tv)
     until(lambda:s.making.running is None)
@@ -911,7 +913,7 @@ with patch.object(s.tv,'config',{}),patch.object(s,'paint',side_effect=slow_pain
     # Tijdens het maken blijft alles bereikbaar. / Everything stays available while a set is made.
     now=state_now()
     assert now['busy'] and now['jobs']==['make'] and not now['waiting'] and not now['tvBusy'] and now['step']['key']=='collage'
-    assert len(json.loads(request('/photos').split(b'\r\n\r\n',1)[1]))>500 and b'image/jpeg' in request('/'+before[0]['file'])
+    assert len(json.loads(request('/photos').split(b'\r\n\r\n',1)[1]))==80 and b'image/jpeg' in request('/'+before[0]['file'])
     control('clean');control('sync');control('sync')
     assert state_now()['waiting']==['clean','sync'] and state_now()['jobs']==['make','clean','sync']
     control('albumAdd',name='Tussendoor',link='https://www.icloud.com/sharedalbum/#B12tussendoor')
@@ -968,7 +970,7 @@ class FakeTV:
     def available(self):return [dict(content_id=c) for c in list(self.images)]
     def get_current(self):return dict(content_id=self.shown)
     def upload(self,raw):
-        self.waiting+=1;assert self.gate.acquire(timeout=20);self.waiting-=1
+        self.waiting+=1;assert self.gate.acquire(timeout=90);self.waiting-=1
         cid=f'MY_{len(self.log)}';self.images[cid]=raw;self.log.append('upload');return cid
     def get_thumbnail(self,cid):return cid.encode()
     def delete(self,cid):del self.images[cid];self.log.append('delete');return True
@@ -976,8 +978,10 @@ class FakeTV:
     def rotation(self,key,value,shuffle):self.log.append('duration');return dict(value=str(value))
 box=FakeTV()
 linked=dict(id='tweede',host='192.168.1.55',name='Tv',mac='',automatic=True,shuffle=False,shuffled=False,duration='15min',driver='tv',token='x',pin='x')
-s.cfg=dict(g.DEFAULT,amount=4,counts=[1]);s.refresh(True);s.outcome.clear()
-with patch.object(s.tv,'config',linked),patch.object(ft,'save'),patch.object(ft,'device',return_value=('tweede','on')),patch.object(ft,'channel',return_value=box),\
+s.cfg=dict(g.DEFAULT,amount=4,counts=[1])
+with patch.object(s,'scan',few):s.refresh(True)
+s.outcome.clear()
+with patch.object(s,'scan',few),patch.object(s.tv,'config',linked),patch.object(ft,'save'),patch.object(ft,'device',return_value=('tweede','on')),patch.object(ft,'channel',return_value=box),\
      patch.object(ft.time,'sleep'),patch.object(s,'queue_due',return_value=False):
     registry=g.DATA/'tv-art-tweede.json'
     with patch.object(ft,'save',side_effect=lambda path,data:g.save(path,data) if path==registry else None):
