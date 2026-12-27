@@ -44,20 +44,21 @@ def shot_date(exif,name):
 def quarter(month):
     return month%12//3
 
-def season_order(photos,ages,month=None):
+def season_order(photos,ages,month=None,new=()):
     # Sorteer op seizoen en schud daarbinnen. / Sort by season and shuffle within it.
-    # Nieuwe foto's gaan voor. Wat kort geleden te zien was, schuift naar achteren maar niet in vaste volgorde.
-    # Unseen photos come first. Recently shown ones move back, without repeating the previous order.
+    # new: pas toegevoegd, die gaan altijd voor. / new: just added, these always come first.
+    # Daarna wat nog niet te zien was. Wat kort geleden te zien was, schuift naar achteren maar niet in vaste volgorde.
+    # Then photos not seen yet. Recently shown ones move back, without repeating the previous order.
     shown=sorted(ages[p['id']] for p in photos if ages.get(p['id']))
     def turn(p):
         age=ages.get(p['id'])
         return 1+bisect_left(shown,age)/len(shown)+random.random()/2 if age else random.random()
-    if not month:return sorted(photos,key=turn)
+    if not month:return sorted(photos,key=lambda p:(p['id'] not in new,turn(p)))
     def score(p):
         m=int(p['date'][5:7]) if p['date'] else None
         dist=min(abs(m-month),12-abs(m-month)) if m else 4
         rank=0 if m and quarter(m)==quarter(month) else 1 if dist<=2 else 2 if not m else 3
-        return rank,turn(p)
+        return p['id'] not in new,rank,turn(p)
     return sorted(photos,key=score)
 
 def spread(weights):
@@ -76,9 +77,10 @@ class Queue:
 
     With shares, each album gets its percentage of the places. When an album runs out, the others fill in.
     """
-    def __init__(self,photos,shares=None,quarter=None):
+    def __init__(self,photos,shares=None,quarter=None,new=()):
         self.shares=shares or {None:100}
         self.quarter=quarter
+        self.new=set(new)
         self.lines={}
         for photo in photos:self.lines.setdefault(self.home(photo),[]).append(photo)
         self.taken=dict.fromkeys(self.lines,0)
@@ -86,11 +88,11 @@ class Queue:
         self.luck={k:random.random() for k in self.lines}
 
     def pack(self):
-        return dict(ids=[p['id'] for line in self.lines.values() for p in line],taken=[[k,n] for k,n in self.taken.items()],quarter=self.quarter)
+        return dict(ids=[p['id'] for line in self.lines.values() for p in line],taken=[[k,n] for k,n in self.taken.items()],quarter=self.quarter,new=sorted(self.new))
 
     @classmethod
     def unpack(cls,saved,photos,shares=None):
-        queue=cls([photos[i] for i in saved['ids']],shares,saved['quarter'])
+        queue=cls([photos[i] for i in saved['ids']],shares,saved['quarter'],saved['new'])
         queue.taken.update((k,n) for k,n in saved['taken'])
         return queue
 
@@ -104,15 +106,16 @@ class Queue:
         # Het album dat het verst achterloopt op zijn deel. / The album that is furthest behind its share.
         return min((k for k in lines if lines[k]),key=lambda k:((taken[k]+.5)/self.shares[k],self.luck[k]))
 
-    def current(self,photo):
-        return self.quarter is not None and bool(photo['date']) and quarter(int(photo['date'][5:7]))==self.quarter
+    def rank(self,photo):
+        """Whether the photo is new, and whether it is from this season."""
+        return photo['id'] in self.new,self.quarter is not None and bool(photo['date']) and quarter(int(photo['date'][5:7]))==self.quarter
 
     def ahead(self,k):
         """Look at the next k photos without taking them."""
-        # Houd voorrang voor seizoensfoto’s. / Never skip a seasonal photo in favour of another season.
+        # Houd voorrang voor nieuwe foto’s en die van het seizoen. / Never skip a new or seasonal photo in favour of another.
         lines={}
         for key,line in self.lines.items():
-            if line:lines[key]=[p for p in line if self.current(p)==self.current(line[0])][:k]
+            if line:lines[key]=[p for p in line if self.rank(p)==self.rank(line[0])][:k]
         taken=self.taken.copy();found=[]
         while len(found)<k and any(lines.values()):
             key=self.due(lines,taken)
@@ -134,7 +137,7 @@ class Queue:
         line=self.lines[self.due(self.lines,self.taken)]
         photo=line[0]
         if days is not None:
-            photo=next((p for p in line if self.current(p)==self.current(line[0]) and (not p['date'] or p['date'] not in days)),photo)
+            photo=next((p for p in line if self.rank(p)==self.rank(line[0]) and (not p['date'] or p['date'] not in days)),photo)
         self.take(photo)
         return photo
 
