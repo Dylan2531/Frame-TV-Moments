@@ -16,6 +16,7 @@ ROOTS=dict(cloud=DATA/'icloud',guest=DATA/'guest-icloud')
 SETTINGS=DATA/'storage.json'
 INDEX=DATA/'downloads.json'
 STAGED=DATA/'render-files.json'
+QUEUE=DATA/'queue.json'
 options={**DEFAULTS,**load(SETTINGS,{})}
 
 class Full(Exception):pass
@@ -43,7 +44,7 @@ def check_paths():
     roots=[p.resolve() for p in (SRC,DATA,OUT)]
     if any(p==q or p in q.parents for i,p in enumerate(roots) for j,q in enumerate(roots) if i!=j):
         raise ValueError('Overlapping storage paths')
-    if any(p.is_symlink() for p in (DATA,OUT,*ROOTS.values(),INDEX,SETTINGS,STAGED)):
+    if any(p.is_symlink() for p in (DATA,OUT,*ROOTS.values(),INDEX,SETTINGS,STAGED,QUEUE)):
         raise ValueError('Unsafe storage path')
 
 def files(root):
@@ -67,6 +68,13 @@ def owned(path,rec,verify=False):
                 (not verify or hashlib.sha256(path.read_bytes()).hexdigest()==rec['hash']))
     except (OSError,KeyError):return False
 
+def intact(path,digest):
+    """A regular file of our own with exactly this content."""
+    try:
+        info=path.lstat()
+        return stat.S_ISREG(info.st_mode) and info.st_nlink==1 and hashlib.sha256(path.read_bytes()).hexdigest()==digest
+    except OSError:return False
+
 def record(path,raw):
     info=path.lstat()
     return dict(tag=[info.st_ino,len(raw),info.st_mtime_ns],
@@ -86,13 +94,13 @@ def report():
     previews=other=temporary=0
     for path,n in files(DATA):
         if any(root in path.parents for root in ROOTS.values()):continue
-        if re.fullmatch(r'frame-\d{3}\.jpg',path.name):previews+=n
+        if re.fullmatch(r'frame-\d{3}\.jpg|\.next-\d{3}',path.name):previews+=n
         elif path.name.startswith('.render-'):temporary+=n
         else:other+=n
     output=0
     for path,n in files(OUT):
         if path.name.startswith('.render-'):temporary+=n
-        elif re.fullmatch(r'frame-\d{3}\.jpg',path.name):output+=n
+        elif re.fullmatch(r'frame-\d{3}\.jpg|\.next-\d{3}',path.name):output+=n
         else:other+=n
     sizes.update(output=output,previews=previews,other=other,temporary=temporary)
     return dict(options=options.copy(),sizes=sizes,total=sum(sizes.values()),
