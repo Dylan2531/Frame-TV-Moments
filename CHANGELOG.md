@@ -2,6 +2,10 @@
 
 ## 1.2 · develop
 
+### Lay-out eerst bekijken met je eigen foto's / Preview a layout with your own photos
+
+- Kies je een lay-out, dan verschijnt eronder meteen een voorbeeldcollage met foto's uit je opgeslagen fotobron. Je huidige reeks en de tv veranderen pas als je opslaat. Klik door de lay-outs om ze met dezelfde foto's te vergelijken, kies **Andere foto's** voor een nieuwe greep, of klik op het voorbeeld om het groot te zien. Een andere achtergrond, tussenruimte of een ander aantal foto's zie je er ook in terug. / When you choose a layout, a sample collage with photos from your saved source appears right below it. Your current slideshow and the TV only change when you save. Click through the layouts to compare them with the same photos, choose **Other photos** for a new pick, or click the sample to see it large. It also shows changes to the background, spacing and number of photos.
+
 ### De app blijft bruikbaar tijdens het werk / The app stays usable while it works
 
 - Collages maken en collages naar de tv sturen zijn nu twee aparte achtergrondtaken. Ze kunnen tegelijk lopen en houden de knoppen niet meer tegen. Een opdracht die moet wachten, staat onder de voortgang bij **Hierna**. / Making slides and sending them to the TV are now two separate background tasks. They can run at the same time and no longer lock the controls. A command that has to wait is listed under the progress as **Next**.
