@@ -139,10 +139,16 @@ details{margin-top:16px;border-top:1px solid #eceee9}
 summary{padding:12px 0 6px;font-weight:600;font-size:14px;cursor:pointer}
 #tvSummary,#tvResult,#diskResult,#pickResult{font-size:14px}
 #tvResult,#diskResult,#pickResult,#albumResult{font-size:14px;font-weight:600;margin-top:12px}
-#clouds label{margin:0;padding:9px 0;overflow-wrap:anywhere}
+.mix{padding:9px 0}
+.mix+.mix{border-top:1px solid #eceee9}
+.mix .row{align-items:flex-start}
+#clouds label{margin:0;flex:1;min-width:0;overflow-wrap:anywhere}
+#clouds output{font-variant-numeric:tabular-nums;font-weight:650}
+#clouds .off output{font-weight:400;color:var(--soft)}
+#clouds input[type=range]{display:block;margin-top:2px}
 #clouds small,#albumList small{overflow-wrap:anywhere}
 #clouds:empty{display:none}
-#clouds+.actions{margin:6px 0 8px}
+#cloud .actions{margin:8px 0}
 #albumList{list-style:none;margin:8px 0 0;padding:0}
 #albumList li{border-bottom:1px solid #eceee9;padding:10px 0;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px}
 #albumList li>div:first-child{flex:1 1 170px;min-width:0;overflow-wrap:anywhere}
@@ -290,7 +296,8 @@ progress::-moz-progress-bar{background:#286149}
 </div>
 <div id="cloud" hidden><div class="lbl" id="cloudsLabel">Welke albums wil je tonen?</div>
 <div id="clouds" role="group" aria-labelledby="cloudsLabel"></div>
-<div class="actions"><button type="button" id="manageAlbums">Albums beheren</button></div>
+<small id="mixHint" hidden>Schuif een album omhoog om er meer van te zien, of naar 0% om het weg te laten. Elke foto komt hooguit één keer in een reeks. Heeft een album te weinig foto’s voor zijn deel, dan vullen de andere albums aan.</small>
+<div class="actions"><button type="button" id="manageAlbums">Albums beheren</button><button type="button" id="evenMix" class="quiet" hidden>Gelijk verdelen</button></div>
 <small id="cloudStatus"></small></div>
 <label class="check"><input type="checkbox" id="seasonal">Foto’s uit dit seizoen eerst</label>
 <small>Uit alle jaren. Zijn het er te weinig, dan vullen we aan met andere foto’s.</small><small id="seasonInfo" style="margin-left:27px"></small>
@@ -329,6 +336,8 @@ const english={
  "Gedeelde albums":"Shared albums",
  "Welke albums wil je tonen?":"Which albums do you want to show?",
  "Albums beheren":"Manage albums",
+ "Gelijk verdelen":"Share equally",
+ "Schuif een album omhoog om er meer van te zien, of naar 0% om het weg te laten. Elke foto komt hooguit één keer in een reeks. Heeft een album te weinig foto’s voor zijn deel, dan vullen de andere albums aan.":"Slide an album up to see more of it, or to 0% to leave it out. Every photo appears at most once in a slideshow. If an album has too few photos for its share, the other albums fill in.",
  "Album toevoegen":"Add album",
  "Naam":"Name",
  "Bijvoorbeeld Kids, Alle reizen of Verjaardag.":"For example Kids, All trips or Birthday.",
@@ -536,30 +545,87 @@ function sourceUI(){
  el('local').hidden=cloud;el('cloud').hidden=!cloud
  cloudsUI()
 }
-// Albums kiezen en beheren / Choose and manage albums
-let picked=new Set(),editing=''
+// Albums kiezen, mengen en beheren / Choose, mix and manage albums
+// Procent per gekozen album, samen 100. / Percentage per chosen album, 100 in total.
+let mix={},grip=null,editing=''
+// Zelfde afronding als spread() in gallery.py. / Same rounding as spread() in gallery.py.
+function spread(weights,whole=100){
+ const ids=Object.keys(weights),sum=ids.reduce((n,k)=>n+weights[k],0),parts={}
+ for(const k of ids)parts[k]=Math.max(1,Math.floor(weights[k]*whole/sum))
+ const total=()=>ids.reduce((n,k)=>n+parts[k],0),rest=k=>weights[k]*whole/sum%1
+ for(const k of [...ids].sort((a,b)=>rest(b)-rest(a)))if(total()<whole)parts[k]++
+ while(total()>whole)parts[ids.reduce((a,b)=>parts[b]>parts[a]?b:a)]--
+ return parts
+}
+// De andere albums delen wat overblijft, in hun onderlinge verhouding.
+// The other albums divide what is left, keeping their proportions.
+function setShare(id,value,base=mix){
+ const {[id]:old,...others}=base,n=Object.keys(others).length
+ if(!n)mix=value?{[id]:100}:{}
+ else if(value>=100)mix={[id]:100}
+ else if(!value)mix=spread(others)
+ else{
+  value=Math.min(value,100-n)
+  mix={...spread(others,100-value),[id]:value}
+ }
+}
+function mixUI(){
+ for(const row of el('clouds').children){
+  const share=mix[row.dataset.id]||0,[box,range]=row.querySelectorAll('input')
+  box.checked=!!share;range.value=share
+  row.className=share?'mix':'mix off'
+  row.querySelector('output').value=share+'%'
+  range.setAttribute('aria-valuetext',share+'%')
+ }
+ el('evenMix').hidden=Object.keys(mix).length<2||Math.max(...Object.values(mix))-Math.min(...Object.values(mix))<2
+}
+el('evenMix').onclick=()=>{
+ mix=spread(Object.fromEntries(data.clouds.filter(a=>mix[a.id]).map(a=>[a.id,1])))
+ el('clouds').querySelector('input').focus()
+ mixUI();el('form').oninput()
+}
 function albumInfo(a){
  return a.photos<0?(en?'Empty or unavailable':'Leeg of niet bereikbaar'):a.photos==null?(en?'Not checked yet':'Nog niet gecontroleerd'):a.photos+(en?(a.photos===1?' photo':' photos'):(a.photos===1?' foto':' foto’s'))
 }
 function cloudsUI(){
- for(const id of picked)if(!data.clouds.some(a=>a.id===id))picked.delete(id)
+ // Tijdens het schuiven blijft de lijst staan. / Keep the list in place while a slider is held.
+ if(grip)return
+ for(const id in mix)if(!data.clouds.some(a=>a.id===id))setShare(id,0)
+ const several=data.clouds.length>1
  el('manageAlbums').textContent=t(data.clouds.length?'Albums beheren':'Album toevoegen')
  el('manageAlbums').className=data.clouds.length?'':'primary'
  el('cloudsLabel').hidden=!data.clouds.length
- const key=JSON.stringify([en,data.clouds,data.config.clouds,data.config.source])
- for(const box of el('clouds').querySelectorAll('input'))box.checked=picked.has(box.value)
- if(el('clouds').dataset.key===key)return
+ el('mixHint').hidden=!several
+ const key=JSON.stringify([en,data.clouds,data.config.clouds,data.config.source,data.mixed])
+ if(el('clouds').dataset.key===key)return mixUI()
  el('clouds').dataset.key=key
- const focused=el('clouds').contains(document.activeElement)&&document.activeElement.value
+ const active=el('clouds').contains(document.activeElement)&&document.activeElement
+ const focused=active&&[active.closest('.mix').dataset.id,active.type]
  el('clouds').replaceChildren(...data.clouds.map(a=>{
-  const label=document.createElement('label'),box=document.createElement('input'),text=document.createElement('span'),info=document.createElement('small')
-  label.className='check';box.type='checkbox';box.value=a.id;box.checked=picked.has(a.id)
+  const row=document.createElement('div'),head=document.createElement('div'),label=document.createElement('label'),box=document.createElement('input'),text=document.createElement('span'),info=document.createElement('small'),share=document.createElement('output'),range=document.createElement('input')
+  row.dataset.id=a.id;head.className='row';label.className='check';box.type='checkbox'
   // input komt voor de controle op wijzigingen, change erna. / input runs before the unsaved check, change after it.
-  box.oninput=()=>{box.checked?picked.add(a.id):picked.delete(a.id)}
-  info.textContent=albumInfo(a);text.append(a.name,info);label.append(box,text)
-  return label
+  box.oninput=()=>{
+   setShare(a.id,box.checked?Math.round(100/(Object.keys(mix).length+1)):0)
+   mixUI()
+  }
+  range.type='range';range.min=0;range.max=100;range.hidden=share.hidden=!several
+  range.setAttribute('aria-label',(en?'Share of ':'Aandeel van ')+a.name)
+  // Reken tijdens het schuiven vanaf de beginstand, zodat terugschuiven alles herstelt.
+  // Calculate from the starting point while sliding, so sliding back restores everything.
+  range.oninput=()=>{
+   grip??=mix
+   setShare(a.id,+range.value,grip)
+   mixUI()
+  }
+  range.onchange=range.onpointerup=range.onpointercancel=range.onblur=()=>{grip=null}
+  const used=data.mixed?.[a.id]
+  info.textContent=albumInfo(a)+(used?(en?' · '+used+' in this slideshow':' · '+used+' in deze reeks'):'')
+  text.append(a.name,info);label.append(box,text);head.append(label,share);row.append(head,range)
+  return row
  }))
- if(focused)el('clouds').querySelector('[value="'+focused+'"]')?.focus()
+ mixUI()
+ if(focused)Array.from(el('clouds').children).find(row=>row.dataset.id===focused[0])?.querySelector('[type='+focused[1]+']').focus()
  if(!editing)albumListUI()
 }
 function albumListUI(){
@@ -626,13 +692,13 @@ el('closeAlbums').onclick=()=>el('albums').close()
 el('albums').onclose=()=>{editing='';el('albumForm').reset()}
 el('albumForm').onsubmit=async e=>{
  e.preventDefault()
- const known=new Set(data.clouds.map(a=>a.id)),first=!picked.size
+ const known=new Set(data.clouds.map(a=>a.id)),first=!Object.keys(mix).length
  if(!await albumAction('albumAdd',{name:el('albumName').value,link:el('link').value.trim()},''))return
  // Het eerste album staat meteen aangevinkt. / The first album is ticked right away.
  const added=data.clouds.find(a=>!known.has(a.id))
- if(first&&added){picked.add(added.id);cloudsUI();dirtyUI()}
+ if(first&&added){setShare(added.id,100);cloudsUI();dirtyUI()}
  el('albumResult').textContent=first&&added?(en?'Added and selected. Close this window and save to show it.':'Toegevoegd en aangevinkt. Sluit dit venster en sla op om het te tonen.')
-  :(en?'Added. Tick the album in the settings to show it.':'Toegevoegd. Vink het album aan bij de instellingen om het te tonen.')
+  :(en?'Added. Tick the album in the settings or give it a share with the slider.':'Toegevoegd. Vink het album aan bij de instellingen of geef het met de schuif een deel.')
  el('albumResult').scrollIntoView({block:'nearest'})
 }
 let saving=false,revision=0,data,i=0,stamp=-1,ready=false
@@ -955,7 +1021,7 @@ async function update(){
  for(let box of el('counts').querySelectorAll('input'))box.checked=Math.max(...c.counts)===+box.value
  for(const box of el('layouts').querySelectorAll('input'))box.checked=box.value===c.layout
  rangeHint();layoutUI();styleUI()
- el('px').value=c.gap+' px';picked=new Set(c.clouds);ready=true;el("fields").disabled=false;el("source").value=c.source
+ el('px').value=c.gap+' px';mix={...c.mix};ready=true;el("fields").disabled=false;el("source").value=c.source
  }
  sourceUI()
  el('cloudStatus').textContent=/^\d+ foto’s$/.test(data.cloud)?'':message(data.cloud||'')
@@ -982,13 +1048,14 @@ function collect(){
  for(const k of ['gap','amount','hours'])c[k]=+el(k).value
  for(const k of ['fit','season','seasonal','gradual'])c[k]=el(k).checked
  c.style=el('style').querySelector(':checked')?.value;c.layout=layoutValue()
- c.clouds=data.clouds.filter(a=>picked.has(a.id)).map(a=>a.id)
+ c.clouds=data.clouds.filter(a=>mix[a.id]).map(a=>a.id)
+ c.mix=Object.fromEntries(c.clouds.map(id=>[id,mix[id]]))
  c.source=el('source').value;c.album=c.source==='icloud'?'':el('album').value
  return c
 }
 function isDirty(){
  const c=collect(),old=data.config
- return Object.keys(c).some(k=>k==='counts'?c.counts[0]!==Math.max(...old.counts):k==='album'?c.source==='nas'&&c.album!==old.album:k==='clouds'?c.clouds.join()!==old.clouds.join():c[k]!==old[k])
+ return Object.keys(c).some(k=>k==='counts'?c.counts[0]!==Math.max(...old.counts):k==='album'?c.source==='nas'&&c.album!==old.album:k==='clouds'?c.clouds.join()!==old.clouds.join():k==='mix'?c.clouds.some(id=>c.mix[id]!==old.mix[id]):c[k]!==old[k])
 }
 function dirtyUI(){
  if(!data||!ready)return

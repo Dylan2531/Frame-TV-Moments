@@ -21,12 +21,11 @@ for i in range(600):
 (g.SRC/'bad.jpg').write_bytes(b'wrong')
 pool,_,bad=g.scan('')
 assert len(pool)==600 and bad==1
-hist={};last={}; seen=[];patterns=set()
-while len(seen)<600:
-    plan,last=g.choose(pool,hist,g.DEFAULT,last)
-    assert not set(seen).intersection(last['ids']) or len(seen)==599
+last={}; seen=[];patterns=set();config=dict(g.DEFAULT,_queue=g.Queue(pool))
+while config['_queue']:
+    plan,last=g.choose(config,last)
     seen.extend(last['ids']);patterns.add(last['name'])
-assert len(set(seen))==600 and len(seen)-len(set(seen))<=1
+assert len(set(seen))==600==len(seen)
 print('600 unieke beelden / 600 distinct images before reuse;',len(patterns),'layouts')
 for n in range(1,7):
     for name,boxes in g.layouts(n):
@@ -61,16 +60,15 @@ assert all(a!=b for a,b in zip(row,row[1:])) and set(row)==set(designs.DESIGNS)
 # Een of twee foto's wisselen, de rest blijft op zijn plek. / One or two photos change, the rest stays put.
 # De volgorde van bestanden verschilt per systeem, dus kies foto's op vorm. / File order differs per system, so pick by shape.
 square=[p for p in pool if p['ratio']==1]
-for choice,queued in [(c,q) for c in (square[:60],pool[:60]) for q in (True,False)]:
-    config=dict(g.DEFAULT,counts=[5]);history={}
-    if queued:config['_queue']=choice.copy()
-    plan,recent=g.choose(choice,history,config,{})
+for choice in (square[:60],pool[:60]):
+    config=dict(g.DEFAULT,counts=[5],_queue=g.Queue(choice))
+    plan,recent=g.choose(config,{})
     group=[p for p,_ in plan]
     scene=dict(photos=group,slots=[p['ratio'] for p in group],left=set(range(5)))
     seen={p['id'] for p in group};steps=[]
     while True:
         before=group.copy()
-        count=g.swap(choice,history,config,scene,recent)
+        count=g.swap(config,scene,recent)
         if not count:break
         places=[i for i in range(5) if group[i] is not before[i]]
         assert len(places)==count and count in (1,2)
@@ -82,7 +80,7 @@ for choice,queued in [(c,q) for c in (square[:60],pool[:60]) for q in (True,Fals
     # Zonder passende foto volgt eerder een nieuwe collage. / Without a fitting photo a new collage follows sooner.
     done=sum(steps,[])
     assert len(done)==len(set(done)) and (len(done)==5 or any(p['ratio']!=1 for p in choice))
-assert g.swap(pool,{},dict(g.DEFAULT),dict(photos=pool[:1],slots=[1],left={0}),{})==0
+assert g.swap(dict(g.DEFAULT,_queue=g.Queue(pool)),dict(photos=pool[:1],slots=[1],left={0}),{})==0
 from PIL import ImageChops
 for name in designs.DESIGNS:
     first=[dict(p,shape=p['ratio']) for p in odd[1:6]]
@@ -419,31 +417,59 @@ assert all({p['id'] for p in g.season_order(winter,fresh,12)[:20]}=={str(i) for 
 for maximum in range(1,7):
     previous={};sizes=[]
     for _ in range(20):
-        plan,previous=g.choose(pool,{},dict(g.DEFAULT,counts=[maximum]),previous)
+        plan,previous=g.choose(dict(g.DEFAULT,counts=[maximum],_queue=g.Queue(pool)),previous)
         sizes.append(len(plan))
     assert max(sizes)==maximum and min(sizes)>=(1 if maximum<=2 else 2)
     # Bij hooguit drie foto's blijft drie de norm. / With at most three photos, three stays the norm.
     if maximum in (2,4,5,6):assert all(a!=b for a,b in zip(sizes,sizes[1:]))
 # Collages met twee foto's blijven zeldzaam. / Collages of two photos stay rare.
 for maximum in range(3,7):
-    for queued in (True,False):
-        config=dict(g.DEFAULT,counts=[maximum]);history={};recent={};sizes=[]
-        for _ in range(1000):
-            if queued:config['_queue']=pool[:60]
-            plan,recent=g.choose(pool[:60],history,config,recent)
-            sizes.append(len(plan))
-        assert 0<sizes.count(2)<=110 and (2,2) not in zip(sizes,sizes[1:]),(maximum,queued,sizes.count(2))
+    recent={};sizes=[]
+    for _ in range(1000):
+        plan,recent=g.choose(dict(g.DEFAULT,counts=[maximum],_queue=g.Queue(pool[:60])),recent)
+        sizes.append(len(plan))
+    assert 0<sizes.count(2)<=110 and (2,2) not in zip(sizes,sizes[1:]),(maximum,sizes.count(2))
 # Een klein album komt helemaal aan bod, zonder losse foto. / A small album is used up, without a lone photo.
 for total in range(3,30):
     for maximum in range(3,7):
-        config=dict(g.DEFAULT,counts=[maximum],gradual=False,_queue=pool[:total]);recent={};sizes=[]
+        config=dict(g.DEFAULT,counts=[maximum],gradual=False,_queue=g.Queue(pool[:total]));recent={};sizes=[]
         while config['_queue']:
-            plan,recent=g.choose(pool[:total],{},config,recent)
+            plan,recent=g.choose(config,recent)
             sizes.append(len(plan))
         assert sum(sizes)==total and min(sizes)>=2
-plan,_=g.choose(picks,{},dict(g.DEFAULT,counts=[4],_queue=ordered[:4],_quarter=0),{})
+plan,_=g.choose(dict(g.DEFAULT,counts=[4],_queue=g.Queue(ordered[:4],quarter=0)),{})
 assert len(plan)==4 and sum(p['id'] in ('1','2','3') for p,b in plan)==3
 assert {g.quarter(i) for i in [12,1,2]}=={0}
+# Verdeling over albums, elke foto hooguit een keer. / Shares per album, every photo at most once.
+assert g.spread(dict(a=80,b=20))==dict(a=80,b=20) and g.spread(dict(a=1,b=1,c=1))==dict(a=34,b=33,c=33)
+assert g.spread(dict(a=999,b=1,c=1))==dict(a=98,b=1,c=1) and sum(g.spread({i:1 for i in range(30)}).values())==100
+def mixed_set(sizes,shares,amount,days=lambda i:'',**options):
+    """Photos per album in a set of collages, the way refresh() builds one."""
+    photos=[dict(id=f'{k}{i}',group=k,ratio=[.75,1.33,1][i%3],date=days(i)) for k,n in sizes.items() for i in range(n)]
+    random.shuffle(photos)
+    config=dict(g.DEFAULT,_queue=g.Queue(photos,shares,**options));recent={};scene=None;shown=[]
+    for _ in range(amount):
+        if not config['_queue']:break
+        before=scene and scene['photos'].copy()
+        if scene and g.swap(config,scene,recent):shown+=[p for p in scene['photos'] if p not in before]
+        else:
+            plan,recent=g.choose(config,recent)
+            group=[p for p,_ in plan];shown+=group
+            scene=dict(photos=group,slots=[p['ratio'] for p in group],left=set(range(len(group))))
+    ids=[p['id'] for p in shown]
+    assert len(ids)==len(set(ids))
+    return {k:sum(p['group']==k for p in shown) for k in sizes}
+for shares in (dict(a=70,b=20,c=10),dict(a=34,b=33,c=33),dict(a=5,b=5,c=90)):
+    # Ook als een album een enkele dag beslaat. / Also when an album covers a single day.
+    for days in (lambda i:'',lambda i:'2025-07-01',lambda i:f'2025-{i%12+1:02}-11'):
+        for quarter in (None,0):
+            found=mixed_set(dict(a=900,b=300,c=400),shares,60,days,quarter=quarter);total=sum(found.values())
+            assert total>60 and all(abs(found[k]*100/total-shares[k])<8 for k in shares),(shares,found)
+# Een klein album is op zonder herhaling; de rest houdt de onderlinge verhouding.
+# A small album runs out without repeats; the others keep their proportions.
+found=mixed_set(dict(a=8,b=900,c=900),dict(a=50,b=40,c=10),60)
+assert found['a']==8 and 2.5<found['b']/found['c']<6,found
+print('Verdeling over albums zonder dubbele foto’s OK / Shares per album without repeats OK')
 for url in ['https://localhost/','https://photos.icloud.com.fake/shared/album/abcdefg','https://icloud.com@127.0.0.1/photos/#abcdefg']:
     try: icloud.token(url);raise AssertionError()
     except ValueError:pass
@@ -459,7 +485,7 @@ with patch.object(icloud,'fetch',side_effect=pages) as call:
 with patch.object(icloud,'fetch',side_effect=[{'photos':[{'photoGuid':'p','derivatives':{'x':{'checksum':'z','width':5,'height':5}}}]},{'items':{'z':{'url_location':{'url':'https://cdn.icloud.com/test'}}}}]):
     assert icloud.legacy(old)['p'][2].endswith('/test')
 # De ene link van eerdere versies wordt een album met naam. / The single link of earlier versions becomes a named album.
-g.save(g.DATA/'settings.json',{k:v for k,v in dict(g.DEFAULT,source='icloud').items() if k!='clouds'})
+g.save(g.DATA/'settings.json',{k:v for k,v in dict(g.DEFAULT,source='icloud').items() if k not in ('clouds','mix')})
 (g.DATA/'album.key').write_text(t)
 s.load_library();s.cfg=s.read_settings()
 assert [(a['name'],a['key']) for a in s.library.values()]==[('Mijn iCloud-album',t)]
@@ -591,11 +617,18 @@ with patch.object(icloud,'listing',side_effect=lambda key,kind:albums[key]) as f
     assert {a['name']:a['photos'] for a in state_now()['clouds']}['Kids 2026']==2
     s.trigger.clear();s.pending.clear()
     for wrong in ([],['onbekend'],[main,main],'x'):
-        assert b'400 Bad Request' in request('/make',post=json.dumps(dict(s.cfg,clouds=wrong)))
-    assert b'200 OK' in request('/make',post=json.dumps(dict(s.cfg,amount=16,clouds=[second,main])))
-    assert s.cfg['clouds']==[main,second]
+        assert b'400 Bad Request' in request('/make',post=json.dumps(dict(s.cfg,clouds=wrong,mix={i:100 for i in wrong if i!=main} if wrong!=[main,main] else {main:100})))
+    for wrong in ({},{main:100},{main:60,second:60},{main:100,second:0},{main:50.0,second:50},[50,50]):
+        assert b'400 Bad Request' in request('/make',post=json.dumps(dict(s.cfg,clouds=[main,second],mix=wrong)))
+    assert b'200 OK' in request('/make',post=json.dumps(dict(s.cfg,amount=16,clouds=[second,main],mix={second:25,main:75})))
+    assert s.cfg['clouds']==[main,second] and list(s.cfg['mix'].items())==[(main,75),(second,25)]
     s.run_job(s.pending.copy())
     assert s.status['total']==4 and s.state['used']==4
+    # De gedeelde foto telt bij het album dat hem het hardst nodig heeft. / The shared photo counts for the album that needs it most.
+    assert state_now()['mixed']=={main:2,second:2} or state_now()['mixed']=={main:3,second:1},state_now()['mixed']
+    assert {'f'*64,shared[0]['id']}<=set(s.state['ages'])
+    stamp=s.state['stamp'];s.refresh();assert s.state['stamp']==stamp
+    s.cfg['mix']={main:60,second:40};s.refresh();assert s.state['stamp']>stamp
     assert b'200 OK' in album('albumRename',id=second,name='Jarig') and s.library[second]['name']=='Jarig'
     assert b'400 Bad Request' in album('albumRename',id='onbekend',name='x') and b'400 Bad Request' in album('albumRemove',id=[])
     # Een onbereikbaar album laat de reeks staan, behalve bij een nieuwe opdracht.
@@ -607,7 +640,7 @@ with patch.object(icloud,'listing',side_effect=lambda key,kind:albums[key]) as f
     s.refresh();assert s.state['used']==4
     # Verwijderen haalt alleen dat album weg. / Removing takes away that album only.
     assert b'200 OK' in album('albumRemove',id=second) and s.pending['action']=='albums'
-    assert list(s.library)==[main]==s.cfg['clouds'] and s.read_settings()['clouds']==[main]
+    assert list(s.library)==[main]==s.cfg['clouds'] and s.read_settings()['clouds']==[main] and s.cfg['mix']=={main:100}
     s.run_job(s.pending.copy())
     assert s.state['used']==3 and old.encode() not in s.ALBUMS.read_bytes()
     stamp=s.state['stamp']
@@ -615,7 +648,25 @@ with patch.object(icloud,'listing',side_effect=lambda key,kind:albums[key]) as f
     assert s.state['stamp']==stamp and s.status['message'].startswith('Voeg') and not s.library
     album('albumAdd',name='Reizen',link='https://photos.icloud.com/shared/album/'+t);s.run_job(s.pending.copy())
     assert s.status['message'].startswith('Kies') and s.state['stamp']==stamp
-    s.trigger.clear();s.pending.clear();s.cfg=dict(s.cfg,amount=1,clouds=list(s.library))
+    s.trigger.clear();s.pending.clear();s.cfg=s.shared_out(dict(s.cfg,amount=1,clouds=list(s.library)))
+# Zonder bewaarde verdeling krijgt elk album evenveel. / Without saved shares every album gets the same.
+assert s.shared_out(dict(clouds=['a','b'],mix={}))['mix']==dict(a=50,b=50) and s.shared_out(dict(clouds=[],mix=dict(a=100)))['mix']=={}
+from PIL import ImageDraw
+# Dezelfde foto, door Apple per album anders opgeslagen, verschijnt een keer. Een foto die erop lijkt blijft.
+# The same photo, stored differently per album, appears once. A photo that merely resembles it stays.
+def scenery(shift,size,quality):
+    im=Image.linear_gradient('L').resize((600,400)).convert('RGB')
+    ImageDraw.Draw(im).ellipse((100+shift,80,300+shift,280),fill='orange')
+    stream=BytesIO();im.resize(size).save(stream,'JPEG',quality=quality);return stream.getvalue()
+files={'900':scenery(0,(600,400),95),'901':scenery(0,(300,200),60),'902':scenery(60,(600,400),95)}
+taken=lambda j:dict(fixture(j,'cloud'),date='2025-07-01',url=str(j))
+folders={'key-a':[taken(900)],'key-b':[taken(901),taken(902)]}
+with patch.dict(s.library,{'a':dict(name='A',key='key-a'),'b':dict(name='B',key='key-b')},clear=True),patch.object(icloud,'listing',side_effect=lambda key,kind:folders[key]),patch.object(icloud,'download',side_effect=lambda p:files[p['url']]):
+    before=s.cfg;s.cfg=dict(before,amount=16,clouds=['a','b'],mix=dict(a=50,b=50))
+    s.refresh(True)
+    assert s.state['used']==2 and s.status['bad']==0 and sum(s.state['mixed'].values())==2,s.state
+    assert {taken(j)['id'] for j in (900,901,902)}<=set(s.state['ages'])
+    s.cfg=before
 print('Meerdere albums, namen, samenvoegen en verwijderen OK / Several albums OK')
 # An oversized replacement never touches current output, even after staging starts.
 baseline={p.name:p.read_bytes() for p in g.OUT.glob('*.jpg')}
