@@ -12,7 +12,7 @@ jobs:
     env:
       COMPOSE_FILE: compose.test.yaml
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Testomgeving bouwen / Build test environment
         run: |
           bash -n Mac/Test.command
@@ -44,12 +44,12 @@ jobs:
           python3 -B offline.py
           node offline-test.cjs
           python3 -c "from PIL import Image; im=Image.open('sample.jpg'); assert im.size==(3840,2160) and im.format=='JPEG'; im.verify()"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: FrameTV-Test
           path: .test/FrameTV-Test.html
           include-hidden-files: true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: voorbeeld-previews

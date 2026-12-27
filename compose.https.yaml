@@ -1,5 +1,5 @@
 # HTTPS via Tailscale, nodig om de app op Android te installeren. Zie INSTALL.md.
-# HTTPS through Tailscale, needed to install the app on Android. See INSTALL.md.
+# HTTPS through Tailscale, needed to install the app on Android. See INSTALL.en.md.
 # docker compose -f compose.yaml -f compose.https.yaml up -d
 services:
   tailscale:

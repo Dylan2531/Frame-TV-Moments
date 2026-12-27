@@ -2,6 +2,48 @@
 
 ## 1.2 · develop
 
+### Duidelijke uitleg en installatie / Clear introduction and installation
+
+- De GitHub-pagina legt uit waar de app voor is en wat hij kan, met voorbeelden van collages en schermen. De [installatiehandleiding](INSTALL.md) gaat stap voor stap van een lege map naar de eerste collage op je tv. Alles over dagelijks gebruik staat apart in [Gebruiken](docs/gebruik.md). Nederlands en Engels hebben elk eigen pagina's. / The GitHub page explains what the app is for and what it can do, with sample collages and screens. The [installation guide](INSTALL.en.md) goes step by step from an empty folder to the first collage on your TV. Everyday use has its own page, [Using the app](docs/usage.md). Dutch and English each have their own pages.
+
+### Eigen pagina voor instellingen / Settings on their own page
+
+- Bovenin wissel je tussen **Fotoreeks** en **Instellingen**. De instellingen zijn verdeeld in Foto's, Collage, Wisselen, Televisie, Opslag en App. Je televisie en opslag openen niet meer in een venster. Uitloggen, installeren en de taal staan bij App. / Switch between **Slideshow** and **Settings** at the top. Settings are divided into Photos, Collage, Rotation, TV, Storage and App. Your TV and storage no longer open in a window. Signing out, installing and the language are under App.
+- De opslagknop verschijnt zodra je iets wijzigt. Wijzigingen blijven staan als je tussendoor naar je fotoreeks gaat, en daar zie je dat ze nog niet zijn opgeslagen. Een nieuwe reeks zonder iets te wijzigen maak je bij je fotoreeks. / The save button appears once you change something. Edits stay when you visit your slideshow in between, which tells you they are not saved yet. To make a new slideshow without changing anything, use the button at your slideshow.
+
+### Lay-out eerst bekijken met je eigen foto's / Preview a layout with your own photos
+
+- Kies je een lay-out, dan verschijnt eronder meteen een voorbeeldcollage met foto's uit je opgeslagen fotobron. Je huidige reeks en de tv veranderen pas als je opslaat. Klik door de lay-outs om ze met dezelfde foto's te vergelijken, kies **Andere foto's** voor een nieuwe greep, of klik op het voorbeeld om het groot te zien. Een andere achtergrond, tussenruimte of een ander aantal foto's zie je er ook in terug. / When you choose a layout, a sample collage with photos from your saved source appears right below it. Your current slideshow and the TV only change when you save. Click through the layouts to compare them with the same photos, choose **Other photos** for a new pick, or click the sample to see it large. It also shows changes to the background, spacing and number of photos.
+
+### Gedeelde albums van Android / Shared albums from Android
+
+- Naast iCloud kun je nu ook gedeelde albums van Google Foto's toevoegen, met de openbare link die je op een Android-toestel maakt. Je kunt ze met iCloud-albums mengen en ook voor visite gebruiken. Video's worden overgeslagen. / Besides iCloud you can now add shared Google Photos albums, using the public link you create on an Android device. You can mix them with iCloud albums and use them for guests too. Videos are skipped.
+- Google heeft hier geen officiële koppeling voor. Verandert Google de openbare albumpagina, dan kan een aanpassing van de app nodig zijn. / Google offers no official interface for this. If Google changes the public album page, the app may need an update.
+
+### De app blijft bruikbaar tijdens het werk / The app stays usable while it works
+
+- Collages maken en collages naar de tv sturen zijn nu twee aparte achtergrondtaken. Ze kunnen tegelijk lopen en houden de knoppen niet meer tegen. Een opdracht die moet wachten, staat onder de voortgang bij **Hierna**. / Making slides and sending them to the TV are now two separate background tasks. They can run at the same time and no longer lock the controls. A command that has to wait is listed under the progress as **Next**.
+- Wijzig je de instellingen terwijl er een reeks wordt gemaakt, dan stopt de app daarmee en begint hij met je nieuwe keuze. De huidige reeks blijft staan tot de nieuwe klaar is. / If you change the settings while a set is being made, the app stops and starts on your new choice. The current set stays until the new one is ready.
+- Een lange upload maakt na het lopende beeld plaats voor een tv-opdracht, zoals een andere wisseltijd, en gaat daarna verder waar hij was. / A long upload makes way for a TV command, such as another interval, after the current image and then continues where it was.
+
+### Nieuwe foto's eerst / New photos first
+
+- Voeg je foto's toe aan een gekozen album of map, dan gaan die voor in de eerstvolgende reeks, ook als ze niet van dit seizoen zijn. Passen ze niet allemaal, dan komt de rest in de reeks daarna. Meng je albums, dan houdt elk album zijn deel. Een album dat je voor het eerst kiest, geldt niet in zijn geheel als nieuw. / Photos you add to a chosen album or folder come first in the next set, also when they are not from this season. If they do not all fit, the rest follow in the set after that. When mixing albums, each album keeps its share. An album you choose for the first time does not count as new as a whole.
+
+### Albums mengen met schuifjes / Mix albums with sliders
+
+- Heb je meer dan één gedeeld album, dan geef je elk album met een schuif een deel van de reeks, bijvoorbeeld 60% van een reis en 40% van de kids. Samen is het altijd 100%. Op 0% doet een album niet mee. Bij elk album staat hoeveel foto's er in de huidige reeks zitten. Had je al meer albums aangevinkt, dan krijgen die eerst elk een gelijk deel. / With more than one shared album, a slider gives each album its part of the slideshow, such as 60% of a trip and 40% of the kids. The total is always 100%. At 0% an album is left out. Each album shows how many of its photos are in the current slideshow. Albums you had already ticked start out with equal shares.
+- Elke foto komt hooguit één keer in een reeks. Heeft een album te weinig foto's voor zijn deel, dan vullen de andere albums aan. Staat dezelfde foto in twee albums, dan herkent de app dat ook als Apple er twee verschillende bestanden van maakt. Bij foto voor foto wisselen blijft een foto wel een paar collages staan. / Every photo appears at most once in a slideshow. If an album has too few photos for its share, the others fill in. A photo that is in two albums is recognised even if Apple serves two different files. When changing photo by photo, a photo still stays for a few collages.
+
+### Volgende reeks staat ruim van tevoren klaar / The next set is ready well ahead
+
+- De app maakt de volgende reeks voortaan één collage tegelijk, met rust ertussen. Halverwege de looptijd staat alles klaar, dus bij 24 uur ongeveer 12 uur van tevoren. Op het wisselmoment hoeft de NAS alleen nog om te schakelen. Bij **Reeks** zie je hoeveel collages er klaarstaan. Na een herstart gaat de app verder waar die was. / The app now makes the next set one collage at a time, with a rest in between. Everything is ready halfway through the current set, so about 12 hours ahead with a 24 hour set. At the changeover the NAS only has to switch. **Slideshow** shows how many collages are ready. After a restart the app continues where it was.
+- Nieuwe of verwijderde foto's in de bron leveren ook een rustig opgebouwde reeks op. De huidige reeks blijft staan tot de nieuwe compleet is, bij 60 collages meestal binnen een uur. Een reeks die je zelf aanvraagt, wordt wel meteen gemaakt. / Added or removed source photos also lead to a calmly built set. The current set stays until the new one is complete, usually within an hour for 60 collages. A set you request yourself is still made right away.
+
+### Zien waarmee de app bezig is / See what the app is doing
+
+- In plaats van **Bezig…** staat er nu welke stap loopt, bijvoorbeeld welk album de app ophaalt, welke collage hij maakt of hoeveel collages al naar de tv zijn. Een percentage en een balk tonen hoe ver die stap is, ook bij de tv. Staat een stap langer dan een minuut stil, dan zegt de app dat. / Instead of **Working…** you now see the current step, such as which album is being fetched, which slide is being made or how many slides have been sent to the TV. A percentage and a bar show how far that step is, also for the TV. If a step stands still for over a minute, the app says so.
+
 ### Steeds een andere volgorde / Always a different order
 
 - De collages verschijnen voortaan standaard in willekeurige volgorde, ook als je tv al gekoppeld was. Wisselt de app zelf, dan schudt die na elke ronde opnieuw. Uitzetten kan bij de tv-instellingen. Ook de foto's worden voor elke nieuwe reeks opnieuw geschud, zodat niet steeds dezelfde foto's samen terugkomen. Foto's van het seizoen gaan nog steeds voor als die keuze aanstaat. / Collages now appear in random order by default, also if your TV was already paired. When the app changes the slides, it shuffles again after every round. Turn it off in the TV settings. Photos are reshuffled for every new set too, so the same ones no longer keep returning together. Photos of the season still come first if that option is on.
@@ -51,7 +93,7 @@
 ### Inloggen en telefoon-app / Sign-in and phone app
 
 - Een eigen inlogpagina vervangt het browservenster. Je vult alleen het wachtwoord in en blijft 90 dagen ingelogd. Uitloggen staat onder de fotoreeks. / A sign-in page replaces the browser prompt. Enter only the password and stay signed in for 90 days. Sign out below the slideshow.
-- Zet de app op het beginscherm van je telefoon. [Android vereist HTTPS voor een volledige installatie](INSTALL.md#inloggen-en-op-je-telefoon-zetten). / Add the app to your phone's home screen. Full installation on Android requires HTTPS.
+- Zet de app op het beginscherm van je telefoon. [Android vereist HTTPS voor een volledige installatie](INSTALL.md#7-op-je-telefoon-zetten). / Add the app to your phone's home screen. Full installation on Android requires HTTPS.
 - `compose.https.yaml` geeft de app via Tailscale een HTTPS-adres. Daarna verschijnt **App installeren** onder de fotoreeks. / `compose.https.yaml` gives the app an HTTPS address through Tailscale. **Install app** then appears below the slideshow.
 - Scripts die HTTP Basic gebruikten, moeten nu aanmelden via `/login`. / Scripts that used HTTP Basic must now sign in through `/login`.
 

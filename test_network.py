@@ -1,6 +1,7 @@
 """Offline checks for the local protocol and the Linux container boundary."""
 import base64
 import hashlib
+import io
 import json
 import socket
 import sys
@@ -16,11 +17,27 @@ for url,post in [('https://example.org/a',False),('https://x.icloud.com.fake/a',
                  ('https://apple.com/a',False),('https://cvws.icloud-content.com@127.0.0.1/a',False),
                  ('https://cdn.icloud.com:8443/x',False),('http://cdn.icloud.com/',False),
                  ('https://ckdatabasews.icloud.com/other',True),('https://cdn.icloud.com/a',True)]:
-    try:net.apple_url(url,post);raise AssertionError(url)
+    try:net.album_url(url,post);raise AssertionError(url)
     except ValueError:pass
-net.apple_url('https://ckdatabasews.icloud.com/database/1/com.apple.photos.cloud/production/public/records/resolve',True)
-net.apple_url('https://p11-sharedstreams.icloud.com/abc123/sharedstreams/webstream',True)
-net.apple_url('https://cvws.icloud-content.com/photo.jpg')
+net.album_url('https://ckdatabasews.icloud.com/database/1/com.apple.photos.cloud/production/public/records/resolve',True)
+net.album_url('https://p11-sharedstreams.icloud.com/abc123/sharedstreams/webstream',True)
+net.album_url('https://cvws.icloud-content.com/photo.jpg')
+for url,post in [('https://photos.app.goo.gl/AbCdEf123456',False),('https://lh3.googleusercontent.com/pw/AP1Gcz_abcdefghijklmnop-Q=w4096-h4096-rj',False),
+                 ('https://photos.google.com/_/PhotosUi/data/batchexecute',True)]:net.album_url(url,post)
+for url,post in [('https://photos.google.com/share/abc?key=def',False),('https://photos.google.com/other',True),('https://lh3.googleusercontent.com.fake/pw/AP1Gcz_abcdefghijklmnop=s0',False),
+                 ('https://photos.app.goo.gl/../x',False),('https://photos.app.goo.gl/AbCdEf123456',True),('https://www.google.com/',False)]:
+    try:net.album_url(url,post);raise AssertionError(url)
+    except ValueError:pass
+# De echte aanvraag, met een nagebootste Google. / The real request against a stand-in for Google.
+class Google:
+    def open(self,req,timeout):
+        if req.full_url.startswith('https://photos.app.goo.gl/'):
+            raise net.HTTPError(req.full_url,302,'Found',{'Location':'https://photos.google.com/share/abc?key=def'},None)
+        assert req.get_header('Content-type').startswith('application/x-www-form-urlencoded') and req.data==b'f.req=%5B%5B%5D%5D'
+        return io.BytesIO(b'reply')
+with patch.object(net,'build_opener',return_value=Google()):
+    assert net.album('https://photos.app.goo.gl/AbCdEf123456',None)==({},b'https://photos.google.com/share/abc?key=def')
+    assert net.album('https://photos.google.com/_/PhotosUi/data/batchexecute',[[]])==({},b'reply')
 for host in ('127.0.0.1','example.org','169.254.169.254','1.1.1.1','::1'):
     try:net.address(host);raise AssertionError(host)
     except ValueError:pass
@@ -115,7 +132,7 @@ if sys.platform=='linux':
             b.sendall(b'local')
             b.close()
             return {},b'',a
-        if task['op']=='apple' and task['url']=='https://cdn.icloud.com/image':
+        if task['op']=='album' and task['url']=='https://cdn.icloud.com/image':
             return {},b'fixture',None
         return real_dispatch(task)
     net.dispatch=fixture
@@ -124,8 +141,8 @@ if sys.platform=='linux':
     except PermissionError:pass
     try:listener.connect(('127.0.0.1',1));raise AssertionError('connect permitted')
     except PermissionError:pass
-    try:net.request('apple',url='https://example.org/',body=None);raise AssertionError('bad destination')
+    try:net.request('album',url='https://example.org/',body=None);raise AssertionError('bad destination')
     except ConnectionError:pass
-    assert net.request('apple',url='https://cdn.icloud.com/image',body=None)==b'fixture'
+    assert net.request('album',url='https://cdn.icloud.com/image',body=None)==b'fixture'
     with net.tcp('192.168.1.25',8002,2) as stream:assert stream.recv(5)==b'local'
     print('Linux network isolation and descriptor passing OK',flush=True)

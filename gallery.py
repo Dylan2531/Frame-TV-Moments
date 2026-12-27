@@ -15,7 +15,7 @@ Image.MAX_IMAGE_PIXELS = 60000000
 ROOT=Path(os.getenv('ROOT','.'))
 SRC,OUT,DATA=[ROOT/x for x in ('photos','output','data')]
 for d in (SRC,OUT,DATA): d.mkdir(exist_ok=True)
-DEFAULT=dict(style='Linnen',counts=[6],gap=36,amount=16,hours=24,album='',season=False,fit=False,seasonal=True,source='nas',layout='Speels',clouds=[],gradual=True)
+DEFAULT=dict(style='Linnen',counts=[6],gap=36,amount=16,hours=24,album='',season=False,fit=False,seasonal=True,source='nas',layout='Speels',clouds=[],mix={},gradual=True)
 LAYOUTS=(*designs.DESIGNS,'Strak','Afwisselend')
 COLORS={'Linnen':'#f2eee5','Galerie':'#191b1c','Wit':'#ffffff','Salie':'#d7ded1','Klei':'#dfbeaa','Mist':'#d7e2ea'}
 
@@ -44,20 +44,102 @@ def shot_date(exif,name):
 def quarter(month):
     return month%12//3
 
-def season_order(photos,ages,month):
+def season_order(photos,ages,month=None,new=()):
     # Sorteer op seizoen en schud daarbinnen. / Sort by season and shuffle within it.
-    # Nieuwe foto's gaan voor. Wat kort geleden te zien was, schuift naar achteren maar niet in vaste volgorde.
-    # Unseen photos come first. Recently shown ones move back, without repeating the previous order.
+    # new: pas toegevoegd, die gaan altijd voor. / new: just added, these always come first.
+    # Daarna wat nog niet te zien was. Wat kort geleden te zien was, schuift naar achteren maar niet in vaste volgorde.
+    # Then photos not seen yet. Recently shown ones move back, without repeating the previous order.
     shown=sorted(ages[p['id']] for p in photos if ages.get(p['id']))
     def turn(p):
         age=ages.get(p['id'])
         return 1+bisect_left(shown,age)/len(shown)+random.random()/2 if age else random.random()
+    if not month:return sorted(photos,key=lambda p:(p['id'] not in new,turn(p)))
     def score(p):
         m=int(p['date'][5:7]) if p['date'] else None
         dist=min(abs(m-month),12-abs(m-month)) if m else 4
         rank=0 if m and quarter(m)==quarter(month) else 1 if dist<=2 else 2 if not m else 3
-        return rank,turn(p)
+        return p['id'] not in new,rank,turn(p)
     return sorted(photos,key=score)
+
+def spread(weights):
+    """Turn weights into whole percentages that add up to 100, with at least 1 each. The browser does the same."""
+    total=sum(weights.values())
+    exact={k:w*100/total for k,w in weights.items()}
+    parts={k:max(1,int(v)) for k,v in exact.items()}
+    # Verdeel wat door afronden overblijft. / Hand out what rounding left over.
+    for k in sorted(exact,key=lambda k:int(exact[k])-exact[k]):
+        if sum(parts.values())<100:parts[k]+=1
+    while sum(parts.values())>100:parts[max(parts,key=parts.get)]-=1
+    return parts
+
+class Queue:
+    """Photos waiting for a place in this set. Every photo is handed out once.
+
+    With shares, each album gets its percentage of the places. When an album runs out, the others fill in.
+    """
+    def __init__(self,photos,shares=None,quarter=None,new=()):
+        self.shares=shares or {None:100}
+        self.quarter=quarter
+        self.new=set(new)
+        self.lines={}
+        for photo in photos:self.lines.setdefault(self.home(photo),[]).append(photo)
+        self.taken=dict.fromkeys(self.lines,0)
+        # Bij gelijke stand beslist het toeval, niet de albumvolgorde. / Chance settles a tie, not the album order.
+        self.luck={k:random.random() for k in self.lines}
+
+    def pack(self):
+        return dict(ids=[p['id'] for line in self.lines.values() for p in line],taken=[[k,n] for k,n in self.taken.items()],quarter=self.quarter,new=sorted(self.new))
+
+    @classmethod
+    def unpack(cls,saved,photos,shares=None):
+        queue=cls([photos[i] for i in saved['ids']],shares,saved['quarter'],saved['new'])
+        queue.taken.update((k,n) for k,n in saved['taken'])
+        return queue
+
+    def __len__(self):
+        return sum(map(len,self.lines.values()))
+
+    def home(self,photo):
+        return photo['group'] if None not in self.shares else None
+
+    def due(self,lines,taken):
+        # Het album dat het verst achterloopt op zijn deel. / The album that is furthest behind its share.
+        return min((k for k in lines if lines[k]),key=lambda k:((taken[k]+.5)/self.shares[k],self.luck[k]))
+
+    def rank(self,photo):
+        """Whether the photo is new, and whether it is from this season."""
+        return photo['id'] in self.new,self.quarter is not None and bool(photo['date']) and quarter(int(photo['date'][5:7]))==self.quarter
+
+    def ahead(self,k):
+        """Look at the next k photos without taking them."""
+        # Houd voorrang voor nieuwe foto’s en die van het seizoen. / Never skip a new or seasonal photo in favour of another.
+        lines={}
+        for key,line in self.lines.items():
+            if line:lines[key]=[p for p in line if self.rank(p)==self.rank(line[0])][:k]
+        taken=self.taken.copy();found=[]
+        while len(found)<k and any(lines.values()):
+            key=self.due(lines,taken)
+            found.append(lines[key].pop(0))
+            taken[key]+=1
+        return found
+
+    def take(self,photo):
+        key=self.home(photo)
+        self.lines[key].remove(photo)
+        self.taken[key]+=1
+
+    def unused(self,photo):
+        """A taken photo did not make it into a collage, so it does not count for its album."""
+        self.taken[self.home(photo)]-=1
+
+    def pick(self,days=None):
+        """Take the next photo, preferably from a day that is not in days."""
+        line=self.lines[self.due(self.lines,self.taken)]
+        photo=line[0]
+        if days is not None:
+            photo=next((p for p in line if self.rank(p)==self.rank(line[0]) and (not p['date'] or p['date'] not in days)),photo)
+        self.take(photo)
+        return photo
 
 # Mappen van de NAS of Windows, zonder eigen foto's. / NAS and Windows folders that hold no photos of your own.
 SYSTEM_FOLDERS={'#recycle','@recycle','@recycle_bin','$recycle.bin','recycle bin','recycler','.trash','#snapshot','@snapshot',
@@ -66,7 +148,7 @@ SYSTEM_FOLDERS={'#recycle','@recycle','@recycle_bin','$recycle.bin','recycle bin
 def skipped(parts):
     return any(s.startswith('.') for s in parts) or any(s.lower() in SYSTEM_FOLDERS for s in parts[:-1])
 
-def scan(album,root=SRC,cache_fits=None):
+def scan(album,root=SRC,cache_fits=None,report=None):
     cache=load(DATA/'cache-v2.json',{})
     found={}; new={}; bad=0; albums=set()
     for p in root.rglob('*'):
@@ -74,6 +156,7 @@ def scan(album,root=SRC,cache_fits=None):
         rel=p.relative_to(root)
         if skipped(rel.parts) or root.resolve() not in p.resolve().parents:continue
         if len(rel.parts)>1: albums.add(rel.parts[0])
+        if report:report(len(new)+bad+1)
         try:
             st=p.stat()
             key=str(p)
@@ -136,63 +219,22 @@ def group_size(limit,available,last,loose):
         choices=[i for i in choices if i!=last.get('n')] or choices
     return random.choice(choices) if last else max(choices)
 
-def choose(pool,hist,cfg,last):
-    limit=max(cfg['counts'])
-    if '_queue' in cfg:
-        if not cfg['_queue']:raise ValueError('empty queue')
-        n=group_size(limit,len(cfg['_queue']),last,cfg.get('gradual'))
-    else:
-        # Maak de ronde af. / Complete a round before drawing again.
-        fresh=[p for p in pool if p['id'] not in hist]
-        if not fresh:
-            hist.clear()
-            fresh=list(pool)
-        n=group_size(limit,len(fresh),last,True)
-        # Een klein restje wordt aangevuld. / A small remainder is topped up below.
-        if limit>2 and len(fresh)<3:n=min(3,len(pool))
-    if cfg.get('guest'):
-        # Keep the selected order, including photos from the same day.
-        group=cfg['_queue'][:n]
-        del cfg['_queue'][:n]
-        draw=[]
-    elif '_queue' in cfg:
-        queue=cfg['_queue']
-        group=[]
-        while len(group)<n:
-            # Houd voorrang voor seizoensfoto’s. / Never skip a seasonal photo in favour of another season for date diversity.
-            def same(p):
-                return p['date'] and quarter(int(p['date'][5:7]))==cfg['_quarter']
-            days={p['date'] for p in group}
-            j=next((i for i,p in enumerate(queue) if bool(same(p))==bool(same(queue[0])) and (not p['date'] or p['date'] not in days)),0)
-            group.append(queue.pop(j))
-        draw=[]
-    else:
-        options=fresh
-        random.shuffle(options)
-        options.sort(key=lambda p:p['id'] in last.get('ids',[]))
-        group=[];days=set()
-        for p in options:
-            if p['date'] and p['date'] in days:continue
-            group.append(p);days.add(p['date'])
-            if len(group)==n:break
-        group.extend([p for p in options if p not in group][:n-len(group)])
-        draw=list(group)
-        if len(group)<n:
-            # Vul aan uit de volgende ronde. / Complete the last frame with distinct images from the next cycle.
-            extra=[p for p in pool if p not in group]
-            random.shuffle(extra)
-            extra.sort(key=lambda p:p['id'] in last.get('ids',[]))
-            hist.clear()
-            draw=extra[:n-len(group)]
-            group+=draw
-            n=len(group)
+def choose(cfg,last):
+    queue=cfg['_queue']
+    if not queue:raise ValueError('empty queue')
+    n=group_size(max(cfg['counts']),len(queue),last,cfg.get('gradual'))
+    group=[]
+    while len(group)<n:
+        # Een eigen selectie houdt haar volgorde. / A hand-picked selection keeps its order, also within one day.
+        group.append(queue.pick(None if cfg.get('guest') else {p['date'] for p in group}))
     if '_prepare' in cfg:
-        # Onleesbare foto's vallen af. / Unreadable photos drop out of the group.
+        # Onleesbare en dubbele foto's vallen af. / Unreadable and duplicate photos drop out of the group.
+        asked=group.copy()
         cfg['_prepare'](group)
+        for photo in asked:
+            if photo not in group:queue.unused(photo)
         n=len(group)
-        if not group:
-            for photo in draw:hist[photo['id']]=len(hist)
-            return [],last
+        if not group:return [],last
     group.sort(key=lambda p:p['ratio'])
     def aspect(b):return (b[2]-b[0])*16/9/(b[3]-b[1])
     choices=[]
@@ -202,10 +244,9 @@ def choose(pool,hist,cfg,last):
         choices.append((loss+random.random()*.16+.17*(last.get('name')==name),name,boxes))
     _,name,boxes=min(choices)
     ids=[p['id'] for p in group]
-    for photo in draw:hist[photo["id"]]=len(hist)
     return list(zip(group,boxes)),dict(ids=ids,n=n,name=name)
 
-def swap(pool,hist,cfg,scene,last):
+def swap(cfg,scene,last):
     """Replace one or two photos of a collage. Every other photo keeps its place.
 
     scene holds the photos, the shape (ratio) of each place and the places that still show their first photo.
@@ -213,30 +254,21 @@ def swap(pool,hist,cfg,scene,last):
     """
     photos,slots,left=scene['photos'],scene['slots'],scene['left']
     if len(photos)<2:return 0
-    if '_queue' in cfg:waiting=cfg['_queue']
-    else:
-        # Vaste volgorde per reeks, zodat vooruit gedownloade foto's ook aan de beurt komen.
-        # One order per batch, so photos fetched ahead get their turn.
-        rank=cfg.setdefault('_rank',{})
-        waiting=sorted((p for p in pool if p['id'] not in hist),key=lambda p:rank.setdefault(p['id'],random.random()))
+    queue=cfg['_queue']
     # Laat geen losse foto over voor een nieuwe collage. / Leave no single photo behind for a new collage.
-    few=len(waiting)<3
+    few=len(queue)<3
     if few and not left:left=set(range(len(photos)))
-    if not waiting or not left:return 0
-    def current(p):
-        return '_quarter' in cfg and bool(p['date']) and quarter(int(p['date'][5:7]))==cfg['_quarter']
-    shown={p['id'] for p in photos}
-    options=[p for p in waiting if current(p)==current(waiting[0]) and p['id'] not in shown][:6 if '_prepare' in cfg else 30]
-    def consume(photo):
-        if '_queue' in cfg:cfg['_queue'].remove(photo)
-        else:hist[photo['id']]=len(hist)
+    if not queue or not left:return 0
+    options=queue.ahead(6 if '_prepare' in cfg else 30)
     if '_prepare' in cfg:
         ready=photos+options
         cfg['_prepare'](ready)
         kept={p['id'] for p in ready}
         for photo in options:
-            if photo['id'] not in kept:consume(photo)
-        if not shown<=kept:return 0
+            if photo['id'] not in kept:
+                queue.take(photo)
+                queue.unused(photo)
+        if not {p['id'] for p in photos}<=kept:return 0
         options=[p for p in options if p['id'] in kept]
     changed=[]
     for _ in range(random.randint(1,2) if len(photos)>3 else 1):
@@ -251,7 +283,7 @@ def swap(pool,hist,cfg,scene,last):
         _,place,k=min(fits)
         photo=options.pop(k)
         photos[place]=photo
-        consume(photo)
+        queue.take(photo)
         changed.append(place)
     scene['left']=left-set(changed)
     if changed:last['ids']=[p['id'] for p in photos]
