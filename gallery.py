@@ -261,8 +261,12 @@ def pick_layout(cfg):
     if cfg['layout']!='Afwisselend':return cfg['layout']
     # Gebruik elke lay-out een keer voordat er een terugkomt. / Use every design before repeating one.
     bag=cfg.setdefault('_layouts',[])
-    if not bag:bag.extend(random.sample(list(designs.DESIGNS),len(designs.DESIGNS)))
-    return bag.pop()
+    if not bag:
+        bag.extend(random.sample(list(designs.DESIGNS),len(designs.DESIGNS)))
+        # Nooit twee keer dezelfde achter elkaar. / Never the same one twice in a row.
+        if bag[-1]==cfg.get('_layout'):bag.reverse()
+    cfg['_layout']=bag.pop()
+    return cfg['_layout']
 
 def paint(plan,color,cfg,width=3840,layout=None,seed=None):
     layout=layout or pick_layout(cfg)
