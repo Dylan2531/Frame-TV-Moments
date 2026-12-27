@@ -82,13 +82,15 @@ def album_hint():
 def count_albums(skip=()):
     for ident,album in list(library.items()):
         if ident not in skip and counts.get(ident,-1)<0:
+            step('count',name=album['name'])
             try:counts[ident]=len(icloud.listing(album['key'],'cloud'))
             except Exception:counts[ident]=-1
 
 def cloud_photos(idents):
     """Combine albums. A photo that is in several albums counts once."""
     photos=[];seen=set();failed=[]
-    for ident in idents:
+    for number,ident in enumerate(idents,1):
+        step('album',number,len(idents),library[ident]['name'])
         try:found=icloud.listing(library[ident]['key'],'cloud')
         except Exception:
             counts[ident]=-1
@@ -110,8 +112,14 @@ def read_settings():
 
 load_library()
 cfg=read_settings()
-status=dict(result='',busy=False,message='',total=0,bad=0,albums=[])
+status=dict(result='',busy=False,step=None,message='',total=0,bad=0,albums=[])
 trigger=threading.Event()
+
+def step(key,number=0,total=0,name=''):
+    """Tell the interface what the worker is doing now. The texts are in stepTexts in index.html."""
+    status['step']=dict(key=key,number=number,total=total,name=name)
+tv.report=step
+
 guest_key=DATA/'guest-album.key'
 thumb_slots=threading.BoundedSemaphore(2)
 
@@ -120,10 +128,13 @@ def log_error(e):
     spot=' < '.join(f'{Path(f.filename).name}:{f.lineno}' for f in reversed(traceback.extract_tb(e.__traceback__)))
     print(f'{type(e).__name__} {spot}',flush=True)
 
-def prepare(group,broken):
+def prepare(group,broken,number,total):
     keep=set()
+    def download(photo):
+        step('download',number,total)
+        return icloud.download(photo)
     for photo in group.copy():
-        try:path=storage.materialize(photo,keep,icloud.download)
+        try:path=storage.materialize(photo,keep,download)
         except icloud.Unreadable as e:
             print(f'Foto overgeslagen / Photo skipped: {e}',flush=True)
             broken.add(photo['id'])
@@ -173,9 +184,11 @@ def refresh(force=False,selection=None,guest_max=None,album_key=None):
         if not guest_cloud and not clouds:
             status.update(message=album_hint(),cloud='Nog geen album gekozen',total=0)
             return
-        status.update(message='iCloud-album ophalen…',cloud='Bezig met verbinden')
+        status.update(cloud='Bezig met verbinden')
         try:
-            if guest_cloud:photos=icloud.listing(album_key,'guest')
+            if guest_cloud:
+                step('guestAlbum')
+                photos=icloud.listing(album_key,'guest')
             else:
                 photos,failed=cloud_photos(clouds)
                 if not photos:raise ValueError('no album available')
@@ -192,7 +205,8 @@ def refresh(force=False,selection=None,guest_max=None,album_key=None):
             return
     else:
         status['cloud']=''
-        photos,albums,bad=scan(c['album'],cache_fits=storage.cache_fits)
+        step('scan')
+        photos,albums,bad=scan(c['album'],cache_fits=storage.cache_fits,report=lambda number:step('scan',number))
     catalog={p["id"]:p for p in photos}
     month=datetime.now().month
     q=quarter(month)
@@ -225,14 +239,14 @@ def refresh(force=False,selection=None,guest_max=None,album_key=None):
     color,note=palette(c); slides=[]
     broken=set()
     scene=None
-    if 'kind' in photos[0]:c['_prepare']=lambda group:prepare(group,broken)
+    if 'kind' in photos[0]:c['_prepare']=lambda group:prepare(group,broken,len(slides)+1,c['amount'])
     batch=storage.Batch()
     previous={slide['file']:slide for slide in state['slides']}
     used=set()
     try:
         while len(slides)<c['amount'] and len(used|broken)<len(photos):
             i=len(slides)
-            status['message']=f'Collage {i+1} wordt gemaakt…'
+            step('collage',i+1,c['amount'])
             changed=0
             if scene:
                 changed=swap(photos,hist,c,scene,last)
@@ -250,6 +264,7 @@ def refresh(force=False,selection=None,guest_max=None,album_key=None):
             # Zelfde plekken en zelfde toeval, dus alleen de nieuwe foto's vallen op.
             # Same places and same randomness, so only the new photos stand out.
             plan=[(dict(p,ratio=slot,shape=p['ratio']),box) for p,slot,box in zip(scene['photos'],scene['slots'],scene['boxes'])]
+            step('collage',i+1,c['amount'])
             pic=paint(plan,color,c,layout=scene['layout'],seed=scene['seed'])
             if not c['gradual']:scene=None
             filename=f'frame-{i+1:03}.jpg'
@@ -264,6 +279,7 @@ def refresh(force=False,selection=None,guest_max=None,album_key=None):
         if not slides:
             status['message']='Geen leesbare foto’s in deze selectie. Bestaande collages blijven staan.'
             return
+        step('save')
         for _,path in batch.items:verify_slide(path,previous.get(path.name))
         obsolete=[]
         for old in state['slides'][len(slides):]:
@@ -298,6 +314,7 @@ def refresh(force=False,selection=None,guest_max=None,album_key=None):
 def run_job(job):
     action=job.get('action')
     if action in ('storage','clean','clear'):
+        step('clean')
         if action=='storage':storage.configure(job['options'])
         removed=storage.maintain(manual=action!='storage',clear=action=='clear')
         status.update(result=action,removed=removed)
@@ -309,6 +326,7 @@ def run_job(job):
         count_albums()
         if cfg['source']=='icloud' and not cfg['clouds'] and not state.get('guest'):status['message']=album_hint()
         return
+    step('clean')
     storage.maintain()
     refresh(action in ('make','guest','resume'),job.get('ids'),job.get('guestMax'),job.get('albumKey'))
     if action and not status['message']:
@@ -339,6 +357,7 @@ def worker():
             # A background TV check never locks the controls. New jobs queue behind it.
             # Albums tellen gebeurt ook op de achtergrond. / Counting albums runs in the background too.
             status['busy']=job.get('action') not in ('poll','count')
+            status['step']=None
             pending.clear();trigger.clear()
         try:run_job(job)
         except storage.Full:
@@ -347,7 +366,7 @@ def worker():
             log_error(e)
             hint='Controleer fotomappen en schrijfrechten.' if isinstance(e,PermissionError) else 'Details staan in het Docker-logboek.'
             status['message']='Verwerking mislukt. '+hint+' '+type(e).__name__
-        finally:status['busy']=False
+        finally:status.update(busy=False,step=None)
         now=time.monotonic()
         if job.get('action') not in TV_ACTIONS+('storage','clean','clear','count'):
             next_check=now+900

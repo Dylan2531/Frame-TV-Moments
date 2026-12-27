@@ -60,6 +60,8 @@ nav button{width:44px;padding:0;font-size:21px;line-height:1}
 .strip .selected{outline:2px solid var(--green);outline-offset:2px}
 .note{font-size:14px;background:var(--tint);border-radius:10px;padding:11px 14px}
 .note:empty{display:none}
+#status:has(+#stepBar:not([hidden])){margin-bottom:-8px}
+#stepBar{margin:0}
 .busy:before{content:'';display:inline-block;width:12px;height:12px;margin-right:9px;vertical-align:-1px;border:2px solid var(--green);border-right-color:transparent;border-radius:50%;animation:turn 1s linear infinite}
 @keyframes turn{to{transform:rotate(1turn)}}
 @media(prefers-reduced-motion:reduce){.busy:before{animation:none}}
@@ -194,6 +196,7 @@ progress::-moz-progress-bar{background:#286149}
 <div class="title"><div><h1>Je fotoreeks</h1><div id="info"></div></div><div class="row"><span id="caption"></span><nav hidden><button aria-label="Vorige" onclick="show(i-1)">‹</button><button aria-label="Volgende" onclick="show(i+1)">›</button></nav></div></div>
 <div id="guestBar" class="note" hidden><span id="guestMode">Visitestand actief</span><button id="resume">Normale reeks hervatten</button></div>
 <div role="status" id="status" class="note" aria-live="polite"></div>
+<progress id="stepBar" aria-labelledby="status" hidden></progress>
 <figure id="hero"><p>Je fotomap wordt gelezen…</p></figure>
 <div class="strip" id="strip"></div>
 <div id="remote" hidden>
@@ -388,7 +391,6 @@ const english={
  "Lente":"Spring",
  "Zomer":"Summer",
  "Herfst":"Autumn",
- "iCloud-album ophalen…":"Fetching iCloud album…",
  "Bezig met verbinden":"Connecting",
  "Album leeg of niet bereikbaar":"Album empty or unavailable",
  "Controleer de openbare link. De vorige reeks blijft staan.":"Check your public link. Previous slides are retained.",
@@ -525,10 +527,38 @@ function moment(time){
 function message(s){
  if(!en)return s
  return t(s).replace(/^Album niet bereikbaar: (.*)\. De vorige reeks blijft staan\.$/,'Album unavailable: $1. Previous slides are retained.')
- .replace(/^Collage (\d+) wordt gemaakt…$/,'Generating slide $1…')
  .replace('Verwerking mislukt.','Processing failed.').replace('Controleer fotomappen en schrijfrechten.','Check folders and write permissions.')
  .replace('Details staan in het Docker-logboek.','See the Docker log for details.')
  .replace(' foto’s · ',' photos · ').replace(' downloads mislukt',' downloads failed').replace(' van ',' of ').replace(/^(\d+) foto’s$/,'$1 photos')
+}
+// Wat de app nu doet. # is het nummer, % het totaal, @ de naam. / What the app is doing now. # is the number, % the total, @ the name.
+const stepTexts={
+ clean:['Oude downloads opruimen…','Cleaning up old downloads…'],
+ scan:['Fotomap lezen…','Reading your photo folder…'],
+ scanned:['Fotomap lezen: # foto’s bekeken…','Reading your photo folder: # photos checked…'],
+ album:['iCloud-album ‘@’ ophalen (# van %)…','Fetching iCloud album “@” (# of %)…'],
+ guestAlbum:['Visitealbum ophalen bij iCloud…','Fetching the guest album from iCloud…'],
+ count:['Foto’s tellen in album ‘@’…','Counting photos in album “@”…'],
+ download:['Foto’s downloaden van iCloud voor collage # van maximaal %…','Downloading photos from iCloud for slide # of up to %…'],
+ collage:['Collage # van maximaal % maken…','Making slide # of up to %…'],
+ save:['Nieuwe reeks opslaan…','Saving the new slideshow…'],
+ discover:['Tv’s zoeken in je netwerk…','Looking for TVs on your network…'],
+ connect:['Verbinding maken met de tv…','Connecting to the TV…'],
+ permission:['Wachten op de tv. Sta het koppelverzoek daar toe…','Waiting for the TV. Accept the pairing prompt there…'],
+ wake:['Tv aanzetten…','Turning on the TV…'],
+ artMode:['Art Mode aanzetten…','Switching to Art Mode…'],
+ compare:['Kijken welke collages al op de tv staan…','Checking which slides are already on the TV…'],
+ upload:['Collage # van % naar de tv sturen…','Sending slide # of % to the TV…'],
+ confirm:['Controleren of alles op de tv staat…','Checking that everything is on the TV…'],
+ show:['Collage op de tv tonen…','Showing a slide on the TV…'],
+ remove:['Oude collages van de tv verwijderen…','Removing old slides from the TV…'],
+ interval:['Wisseltijd op de tv instellen…','Setting the interval on the TV…']
+}
+function stepText(){
+ const s=data.step
+ const text=stepTexts[s?.key==='scan'&&s.number?'scanned':s?.key]
+ if(!text)return en?'Getting started…':'De app begint zo…'
+ return text[en?1:0].replace(/[#%@]/g,c=>c==='#'?s.number:c==='%'?s.total:s.name)
 }
 function sourceUI(){
  if(!data)return
@@ -596,7 +626,8 @@ function albumListUI(){
  }))
 }
 async function albumAction(action,options,done){
- el('albumResult').className='';el('albumResult').textContent=en?'Working…':'Bezig…'
+ const doing={albumAdd:['Album toevoegen…','Adding album…'],albumRename:['Naam opslaan…','Saving name…'],albumRemove:['Album verwijderen…','Removing album…']}
+ el('albumResult').className='';el('albumResult').textContent=doing[action][en?1:0]
  try{
   const r=signedIn(await fetch('/control',{method:'POST',headers:{'X-Frame':'1'},body:JSON.stringify({action,...options})}))
   if(!r.ok)throw Error(r.status===409?'busy':await r.text())
@@ -767,7 +798,7 @@ function renderTV(busy){
  el('tvSummary').hidden=!data.connected;el('tvIntro').hidden=data.connected
  const msg=v.progress?(en?'Uploading ':'Uploaden ')+v.progress:tvText[v.notice]?.[en?1:0]||''
  el('tvNotice').textContent=data.connected?msg:''
- el('tvResult').textContent=!tvTouched?'':busy?(en?'Working…':'Bezig…'):tvFailure||(lastAction==='disconnect'&&!data.connected?t('Ontkoppeld.'):msg)
+ el('tvResult').textContent=!tvTouched?'':busy?stepText():tvFailure||(lastAction==='disconnect'&&!data.connected?t('Ontkoppeld.'):msg)
  el('pairedActions').hidden=!data.connected
  pairLabel()
  for(const id of ['testTV','findTV','pairTV','repairTV','disconnectTV'])el(id).disabled=busy
@@ -824,6 +855,7 @@ function controls(){
  const guest=!!data.guest?.length,busy=data.busy||sending||saving
  if(el('disk').open){
   el('diskFields').disabled=busy||!diskLoaded
+  if(diskPending&&data.busy)el('diskResult').textContent=stepText()
   if(!busy&&!sending){
    if(diskPending){
     const ok=data.result===diskPending
@@ -965,7 +997,7 @@ async function update(){
  el('info').textContent=(some?used+(en?' of ':' van ')+data.total:data.slides.length?used:data.total)+(en?' photos':' foto’s')
   +(data.slides.length?' in '+data.slides.length+(data.slides.length===1?' collage':' collages')+(data.stamp>0?(en?', made on ':', gemaakt op ')+moment(data.stamp):''):'')
  const skipped=data.bad?(en?data.bad+' unreadable files were skipped.':data.bad+' onleesbare bestanden zijn overgeslagen.'):''
- setStatus(message(data.message||'')||(data.busy?(en?'Working…':'Bezig…'):skipped),data.busy)
+ setStatus(data.busy?stepText():message(data.message||'')||skipped,data.busy)
  const matched=data.config.seasonal&&data.used&&!data.guest?.length
  el('seasonInfo').textContent=matched?(en?'Current slideshow: '+data.inSeason+' from '+t(data.seasonName).toLowerCase()+', '+(data.used-data.inSeason)+' others.':'Huidige reeks: '+data.inSeason+' uit de '+data.seasonName.toLowerCase()+', '+(data.used-data.inSeason)+' andere.'):''
  if(!data.slides.length)showEmpty()
@@ -1002,6 +1034,9 @@ function dirtyUI(){
 function setStatus(text,busy=false){
  if(el('status').textContent!==text)el('status').textContent=text
  el('status').className='note '+(busy?'busy':'problem')
+ const s=busy&&data.step
+ el('stepBar').hidden=!s||s.total<2
+ if(s&&s.total>1){el('stepBar').max=s.total;el('stepBar').value=s.number-1}
 }
 el('undo').onclick=()=>{
  el('album').value=data.config.album

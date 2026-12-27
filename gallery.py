@@ -66,7 +66,7 @@ SYSTEM_FOLDERS={'#recycle','@recycle','@recycle_bin','$recycle.bin','recycle bin
 def skipped(parts):
     return any(s.startswith('.') for s in parts) or any(s.lower() in SYSTEM_FOLDERS for s in parts[:-1])
 
-def scan(album,root=SRC,cache_fits=None):
+def scan(album,root=SRC,cache_fits=None,report=None):
     cache=load(DATA/'cache-v2.json',{})
     found={}; new={}; bad=0; albums=set()
     for p in root.rglob('*'):
@@ -74,6 +74,7 @@ def scan(album,root=SRC,cache_fits=None):
         rel=p.relative_to(root)
         if skipped(rel.parts) or root.resolve() not in p.resolve().parents:continue
         if len(rel.parts)>1: albums.add(rel.parts[0])
+        if report:report(len(new)+bad+1)
         try:
             st=p.stat()
             key=str(p)
