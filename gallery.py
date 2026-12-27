@@ -1,5 +1,6 @@
 import tempfile
 import os, json, time, random, hashlib, re, threading, math
+from bisect import bisect_left
 from datetime import datetime
 from pathlib import Path
 from PIL import Image, ImageOps
@@ -44,12 +45,18 @@ def quarter(month):
     return month%12//3
 
 def season_order(photos,ages,month):
-    # Sorteer op seizoen en laatste gebruik. / Sort once per batch. Within the same season prefer the least recently shown.
+    # Sorteer op seizoen en schud daarbinnen. / Sort by season and shuffle within it.
+    # Nieuwe foto's gaan voor. Wat kort geleden te zien was, schuift naar achteren maar niet in vaste volgorde.
+    # Unseen photos come first. Recently shown ones move back, without repeating the previous order.
+    shown=sorted(ages[p['id']] for p in photos if ages.get(p['id']))
+    def turn(p):
+        age=ages.get(p['id'])
+        return 1+bisect_left(shown,age)/len(shown)+random.random()/2 if age else random.random()
     def score(p):
         m=int(p['date'][5:7]) if p['date'] else None
         dist=min(abs(m-month),12-abs(m-month)) if m else 4
         rank=0 if m and quarter(m)==quarter(month) else 1 if dist<=2 else 2 if not m else 3
-        return rank,ages.get(p['id'],0),dist+random.random()*3
+        return rank,turn(p)
     return sorted(photos,key=score)
 
 # Mappen van de NAS of Windows, zonder eigen foto's. / NAS and Windows folders that hold no photos of your own.
