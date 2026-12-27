@@ -1,6 +1,6 @@
 """Lokaal beheer en planning / Local administration and scheduling."""
 from gallery import *
-import icloud,sessions,storage
+import gphotos,icloud,sessions,storage
 import io,secrets,tempfile,traceback
 from urllib.parse import parse_qs,urlsplit
 import frame_tv
@@ -133,7 +133,7 @@ def shared_out(values):
     return {**values,'mix':spread({i:mix[i] if known else 1 for i in clouds}) if clouds else {}}
 
 def album_hint():
-    return 'Kies een gedeeld iCloud-album en sla de instellingen op.' if library else 'Voeg een gedeeld iCloud-album toe.'
+    return 'Kies een gedeeld album en sla de instellingen op.' if library else 'Voeg een gedeeld album toe.'
 
 def count_albums(skip=()):
     for ident,album in list(library.items()):
@@ -621,7 +621,7 @@ def refresh(force=False,selection=None,guest_max=None,album_key=None,calm=False)
         status['cloud']=f'{len(photos)} foto’s'
         if failed and state['slides'] and not force and (not set_due() or calm and use_queue()):
             catalog={p['id']:p for p in photos}
-            # Een storing bij Apple mag de reeks niet halveren. / A hiccup at Apple must not halve the slideshow.
+            # Een storing bij Apple of Google mag de reeks niet halveren. / A hiccup at Apple or Google must not halve the slideshow.
             status.update(message=f'Album niet bereikbaar: {", ".join(failed)}. De vorige reeks blijft staan.',total=len(photos))
             return
     else:
@@ -902,7 +902,7 @@ class App(BaseHTTPRequestHandler):
                 log_error(e)
                 return self.respond(code=500)
             return self.respond(raw,'image/jpeg') if raw else self.respond(code=404)
-        if path=='/state':return self.respond(json.dumps(dict(**tv.public(),**activity(),next=queue_progress(),clouds=[dict(id=i,name=a['name'],photos=counts.get(i)) for i,a in list(library.items())],config=cfg,**{k:v for k,v in state.items() if k not in ('history','last','signature','ages')})).encode(),'application/json')
+        if path=='/state':return self.respond(json.dumps(dict(**tv.public(),**activity(),next=queue_progress(),clouds=[dict(id=i,name=a['name'],google=gphotos.is_google(a['key']),photos=counts.get(i)) for i,a in list(library.items())],config=cfg,**{k:v for k,v in state.items() if k not in ('history','last','signature','ages')})).encode(),'application/json')
         if path[1:] in [s['file'] for s in state['slides']]:
             try:return self.respond((DATA/path[1:]).read_bytes(),'image/jpeg')
             except OSError:pass

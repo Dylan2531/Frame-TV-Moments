@@ -31,7 +31,7 @@ page = page.replace('</header>', '''</header>
 #demoBar button{font-size:14px;padding:10px}
 #files{width:100%;margin-bottom:10px}#source,#hours{display:none}
 </style>''')
-page = re.sub('<footer.*?</footer>', '''<footer><button id="openDisk" hidden></button>Lokale test met voorbeeldbeelden. Je foto’s blijven in deze pagina. Geen verbinding met NAS, iCloud of tv.</footer>''',page)
+page = re.sub('<footer.*?</footer>', '''<footer><button id="openDisk" hidden></button>Lokale test met voorbeeldbeelden. Je foto’s blijven in deze pagina. Geen verbinding met NAS, gedeelde albums of tv.</footer>''',page)
 page = re.sub('<label for="source">.*?</select>', '''<select id="source" hidden><option value="nas">Test</option></select>
 <label for="files">Eigen foto’s testen</label>
 <input id="files" type="file" multiple accept="image/jpeg,image/png,image/webp">
@@ -47,7 +47,7 @@ assert found==1
 page = page.replace('const english={','''const english={
  "Diashow":"Slideshow","Herstellen":"Reset","Eigen foto’s testen":"Try your own photos",
  "Maximaal 24 foto’s. Herstellen wist je testselectie.":"Up to 24 photos. Reset clears your selection.",
- "Lokale test met voorbeeldbeelden. Je foto’s blijven in deze pagina. Geen verbinding met NAS, iCloud of tv.":"Offline samples. Your images stay on this page. No NAS, iCloud or TV connection.",''')
+ "Lokale test met voorbeeldbeelden. Je foto’s blijven in deze pagina. Geen verbinding met NAS, gedeelde albums of tv.":"Offline samples. Your images stay on this page. No NAS, shared album or TV connection.",''')
 page = page.replace("img.src='/'+s.file+'?v='+stamp","img.src=s.file")
 page = page.replace("fetch('/","offlineRequest('/").replace('update();setInterval(update,4000)',
     'const samples='+json.dumps(fixtures)+';\nconst layouts='+json.dumps(layouts)+';\nconst defaults='+json.dumps({**g.DEFAULT,'layout':'Strak'})+';\nconst colors='+json.dumps(g.COLORS)+';\n'+Path('offline.js').read_text())
