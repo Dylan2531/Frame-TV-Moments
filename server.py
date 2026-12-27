@@ -12,7 +12,7 @@ TV_ACTIONS=('show','duration','pair','preferences','disconnect','discover','test
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 
 lock=threading.Lock()
-state=load(DATA/'state.json',dict(history={},last={},stamp=0,slides=[],note=''))
+state=load(DATA/'state.json',dict(last={},stamp=0,slides=[],note=''))
 # Gedeelde albums op naam. De link is geheim en gaat nooit naar de browser. / Named shared albums. Links never reach the browser.
 ALBUMS=DATA/'albums.json'
 MAX_ALBUMS=30
@@ -71,10 +71,16 @@ def change_albums(d):
     if action=='albumRemove':
         counts.pop(ident,None)
         if ident in cfg['clouds']:
-            cfg={**cfg,'clouds':[i for i in cfg['clouds'] if i!=ident]}
+            cfg=shared_out({**cfg,'clouds':[i for i in cfg['clouds'] if i!=ident]})
             save(DATA/'settings.json',cfg)
             # Haal de foto's ook uit de reeks. / Take its photos out of the slideshow too.
             if cfg['source']=='icloud' and not state.get('guest'):return dict(action='albums')
+
+def shared_out(values):
+    """Give every chosen album a percentage. Without one for each, they share equally."""
+    clouds,mix=values['clouds'],values['mix']
+    known=all(i in mix for i in clouds)
+    return {**values,'mix':spread({i:mix[i] if known else 1 for i in clouds}) if clouds else {}}
 
 def album_hint():
     return 'Kies een gedeeld iCloud-album en sla de instellingen op.' if library else 'Voeg een gedeeld iCloud-album toe.'
@@ -86,29 +92,32 @@ def count_albums(skip=()):
             try:counts[ident]=len(icloud.listing(album['key'],'cloud'))
             except Exception:counts[ident]=-1
 
-def cloud_photos(idents):
+def cloud_photos(shares):
     """Combine albums. A photo that is in several albums counts once."""
-    photos=[];seen=set();failed=[]
-    for number,ident in enumerate(idents,1):
-        step('album',number,len(idents),library[ident]['name'])
-        try:found=icloud.listing(library[ident]['key'],'cloud')
+    lists={};failed=[]
+    for number,ident in enumerate(shares,1):
+        step('album',number,len(shares),library[ident]['name'])
+        try:lists[ident]=icloud.listing(library[ident]['key'],'cloud')
         except Exception:
             counts[ident]=-1
             failed.append(library[ident]['name'])
             continue
-        counts[ident]=len(found)
-        for photo in found:
-            if photo['same'] in seen:continue
-            seen.add(photo['same'])
-            photos.append(photo)
-    return photos,failed
+        counts[ident]=len(lists[ident])
+    photos={}
+    # Een gedeelde foto hoort bij het album dat hem het hardst nodig heeft voor zijn deel. Anders houdt een
+    # reis naast 'Alle reizen' niets over. / A photo in several albums goes to the one that needs it most.
+    for ident in sorted(lists,key=lambda i:len(lists[i])/shares[i]):
+        for photo in lists[ident]:
+            first=photos.setdefault(photo['same'],dict(photo,group=ident,twins=[]))
+            if first['id']!=photo['id']:first['twins'].append(photo['id'])
+    return list(photos.values()),failed
 
 def read_settings():
     first_source='icloud' if os.getenv('FRAME_DEFAULT_SOURCE')=='icloud' else 'nas'
     stored=load(DATA/'settings.json',{})
     values={**DEFAULT,'source':first_source,**{k:v for k,v in stored.items() if k in DEFAULT}}
     values['clouds']=[i for i in library if i in values['clouds']]
-    return values
+    return shared_out(values)
 
 load_library()
 cfg=read_settings()
@@ -133,22 +142,44 @@ def log_error(e):
     spot=' < '.join(f'{Path(f.filename).name}:{f.lineno}' for f in reversed(traceback.extract_tb(e.__traceback__)))
     print(f'{type(e).__name__} {spot}',flush=True)
 
-def prepare(group,broken,number,total):
+def glance(im):
+    """A tiny version of a photo, to recognise the same photo in another album."""
+    im.draft('RGB',(256,256))
+    im.thumbnail((256,256))
+    return ImageOps.exif_transpose(im).convert('RGB').resize((10,10),Image.Resampling.BOX).tobytes().hex()
+
+def alike(a,b):
+    # Apple kan dezelfde foto per album anders opslaan. Alleen (bijna) gelijke beelden van dezelfde dag tellen.
+    # Apple may store one photo differently per album. Only near-identical images of the same day match.
+    if a['group']==b['group'] or a['date']!=b['date'] or abs(a['ratio']/b['ratio']-1)>=.02:return False
+    x,y=bytes.fromhex(a['look']),bytes.fromhex(b['look'])
+    return sum(abs(i-j) for i,j in zip(x,y))<4*len(x)
+
+def prepare(group,run,number):
+    """Download and measure photos. With several albums, also drop photos that another album already brought in."""
     keep=set()
+    met=run['met'] if 'mix' in run['c'] else None
     def download(photo):
-        step('download',number,total)
+        step('download',number,run['c']['amount'])
         return icloud.download(photo)
     for photo in group.copy():
         try:path=storage.materialize(photo,keep,download)
         except icloud.Unreadable as e:
             print(f'Foto overgeslagen / Photo skipped: {e}',flush=True)
-            broken.add(photo['id'])
+            run['broken'].add(photo['id'])
             group.remove(photo)
             continue
         with Image.open(path) as im:
             w,h=im.size
             if im.getexif().get(274) in (5,6,7,8):w,h=h,w
-        photo.update(path=path,ratio=w/h)
+            photo.update(path=path,ratio=w/h)
+            if met is None or photo['id'] in met:continue
+            seen=dict(group=photo['group'],date=photo['date'],ratio=w/h,look=glance(im))
+        first=next((ident for ident,other in met.items() if alike(other,seen)),None)
+        if first:
+            run['twins'].setdefault(first,[]).extend([photo['id'],*photo['twins']])
+            group.remove(photo)
+        else:met[photo['id']]=seen
 
 def render_bytes(pic,quality):
     buf=io.BytesIO()
@@ -169,39 +200,55 @@ def verify_slide(path,old):
                 raise ValueError('unexpected image')
 
 
+def shown_before():
+    ages=state.get('ages',{}).copy()
+    # Eerdere versies hielden de getoonde foto's apart bij. / Earlier versions kept shown photos in a second list.
+    for ident,turn in state.get('history',{}).items():ages.setdefault(ident,turn+1)
+    return ages
+
+def shown_after(run):
+    """Mark the photos of this set as shown, including their copies in other albums."""
+    ages=shown_before();now=time.time()
+    for ident in run['used']:
+        for i in (ident,*run.get('twins',{}).get(ident,())):ages[i]=now
+    return ages
+
 def begin_run(photos,c,month,guest=False):
     """Everything needed to make a set, one collage at a time."""
     c=c.copy()
     last=state['last']
     if guest:
-        c['_queue']=photos.copy()
+        c['_queue']=Queue(photos)
         last={}
-    elif c['seasonal']:
-        c.update(_queue=season_order(photos,state.get('ages',{}),month),_quarter=quarter(month))
+    else:
+        season=month if c['seasonal'] else None
+        c['_queue']=Queue(season_order(photos,shown_before(),season),c.get('mix'),quarter(month) if season else None)
     color,note=palette(c)
-    return dict(c=c,hist=state['history'].copy(),last=last,color=color,note=note,scene=None,used=set(),broken=set(),slides=[])
+    # met: foto's die al bekeken zijn, twins: dezelfde foto in een ander album, mixed: aantal per album.
+    # met: photos already looked at, twins: the same photo in another album, mixed: number per album.
+    return dict(c=c,last=last,color=color,note=note,scene=None,used=set(),broken=set(),slides=[],met={},twins={},mixed={})
 
-def finished(run,photos):
-    return len(run['slides'])>=run['c']['amount'] or len(run['used']|run['broken'])>=len(photos)
+def finished(run):
+    return len(run['slides'])>=run['c']['amount'] or not run['c']['_queue']
 
 def next_slide(run,photos,batch,place):
     """Make one collage and stage it. place gives the final paths of the image and its preview."""
     c=run['c']
     number=len(run['slides'])+1
-    if 'kind' in photos[0]:c['_prepare']=lambda group:prepare(group,run['broken'],number,c['amount'])
+    if 'kind' in photos[0]:c['_prepare']=lambda group:prepare(group,run,number)
     def making():
         if place is waiting_place:step('queue',number,c['amount'])
         else:step('collage',number,c['amount'])
-    while not finished(run,photos):
+    while not finished(run):
         making()
         changed=0
         if run['scene']:
-            changed=swap(photos,run['hist'],c,run['scene'],run['last'])
+            changed=swap(c,run['scene'],run['last'])
             if not changed:
                 run['scene']=None
                 continue
         else:
-            plan,run['last']=choose(photos,run['hist'],c,run['last'])
+            plan,run['last']=choose(c,run['last'])
             if not plan:continue
             group=[p for p,_ in plan]
             run['scene']=dict(photos=group,boxes=[b for _,b in plan],slots=[p['ratio'] for p in group],
@@ -221,7 +268,12 @@ def next_slide(run,photos,batch,place):
         batch.add(small,preview)
         run['slides'].append(dict(file=f'frame-{number:03}.jpg',n=len(plan),**(dict(changed=changed) if changed else {}),
                                   fileHash=hashlib.sha256(raw).hexdigest(),previewHash=hashlib.sha256(preview).hexdigest()))
-        run['used'].update(run['last']['ids'])
+        for photo in scene['photos']:
+            if photo['id'] in run['used']:continue
+            run['used'].add(photo['id'])
+            if 'mix' in c:
+                run['mixed'][photo['group']]=run['mixed'].get(photo['group'],0)+1
+                if photo['twins']:run['twins'].setdefault(photo['id'],[]).extend(photo['twins'])
         return
 
 def publish(slides,batch,moves,values,arrived=()):
@@ -252,6 +304,8 @@ def publish(slides,batch,moves,values,arrived=()):
 # The next set is prepared well ahead, one collage at a time with a rest in between.
 QUEUE=storage.QUEUE
 REST=20
+# Een wachtrij van een oudere versie wordt opnieuw gemaakt. / A queue from an older version is started again.
+QUEUE_FORMAT=2
 queue=load(QUEUE,None)
 # Pas na een geslaagde controle van de bron. / Only after the source was checked successfully.
 queue_ready=False
@@ -277,13 +331,13 @@ def drop_queue():
 
 def pack_run(run):
     c={k:v for k,v in run['c'].items() if k!='_prepare'}
-    if '_queue' in c:c['_queue']=[p['id'] for p in c['_queue']]
+    c['_queue']=c['_queue'].pack()
     scene=run['scene'] and dict(run['scene'],photos=[p['id'] for p in run['scene']['photos']],left=sorted(run['scene']['left']))
     return dict(run,c=c,scene=scene,used=sorted(run['used']),broken=sorted(run['broken']))
 
 def unpack_run(saved):
     run=json.loads(json.dumps(saved))
-    if '_queue' in run['c']:run['c']['_queue']=[catalog[i] for i in run['c']['_queue']]
+    run['c']['_queue']=Queue.unpack(run['c']['_queue'],catalog,run['c'].get('mix'))
     if run['scene']:run['scene'].update(photos=[catalog[i] for i in run['scene']['photos']],left=set(run['scene']['left']))
     run.update(used=set(run['used']),broken=set(run['broken']))
     return run
@@ -317,7 +371,7 @@ def fill_queue():
     try:
         next_slide(run,photos,batch,waiting_place)
         matching=sum(p['id'] in run['used'] and bool(p['date']) and quarter(int(p['date'][5:7]))==queue['rest'][1] for p in photos)
-        filled=dict(queue,at=time.time(),done=finished(run,photos),inSeason=matching,run=pack_run(run))
+        filled=dict(queue,at=time.time(),done=finished(run),inSeason=matching,run=pack_run(run))
         for tmp,path in batch.items:tmp.replace(path)
         save(QUEUE,filled)
     finally:batch.close()
@@ -362,13 +416,10 @@ def use_queue():
         drop_queue()
         return False
     run=queue['run']
-    now=time.time()
-    ages=state.get('ages',{}).copy()
-    if run['c']['seasonal']:ages.update((ident,now) for ident in run['used'])
     batch=storage.Batch()
     try:
-        publish(slides,batch,moves,dict(guestCloud=False,guestAll=False,guest=[],guestMax=1,ages=ages,inSeason=queue['inSeason'],
-                history=run['hist'],last=run['last'],note=run['note'],signature=queue['signature'],used=len(run['used'])),arrived)
+        publish(slides,batch,moves,dict(guestCloud=False,guestAll=False,guest=[],guestMax=1,ages=shown_after(run),inSeason=queue['inSeason'],
+                mixed=run.get('mixed',{}),last=run['last'],note=run['note'],signature=queue['signature'],used=len(run['used'])),arrived)
     finally:batch.close()
     drop_queue()
     return True
@@ -389,7 +440,7 @@ def refresh(force=False,selection=None,guest_max=None,album_key=None,calm=False)
     guest_max=(guest_max or 1) if selection or guest_cloud else 1
     catalog={}
     c=cfg.copy()
-    clouds=c.pop('clouds')
+    clouds,mix=c.pop('clouds'),c.pop('mix')
     failed=[]
     if guest_cloud or c['source']=='icloud':
         if not guest_cloud and not clouds:
@@ -401,7 +452,9 @@ def refresh(force=False,selection=None,guest_max=None,album_key=None,calm=False)
                 step('guestAlbum')
                 photos=icloud.listing(album_key,'guest')
             else:
-                photos,failed=cloud_photos(clouds)
+                photos,failed=cloud_photos(mix)
+                # Bij één album valt er niets te verdelen. / A single album leaves nothing to divide.
+                if len(clouds)>1 and not selection:c['mix']=mix
                 if not photos:raise ValueError('no album available')
         except Exception:
             # Wat al klaarstaat heeft het album niet nodig. / A prepared set does not need the album.
@@ -438,7 +491,7 @@ def refresh(force=False,selection=None,guest_max=None,album_key=None,calm=False)
             return
         photos=[catalog[key] for key in selection]
         c.update(counts=[guest_max],amount=len(photos),seasonal=False,guest=selection)
-    rest=[c,q,month if c['seasonal'] or c['season'] else 0]
+    rest=[c,q,month if c['seasonal'] or c['season'] else 0,QUEUE_FORMAT]
     signature=hashlib.sha256(json.dumps([sorted((p['id'],p['date']) for p in photos),c,rest[2]],sort_keys=True).encode()).hexdigest()
     current=state.get('signature')==signature
     if not force and state['slides'] and all((OUT/s['file']).exists() for s in state['slides']):
@@ -460,25 +513,21 @@ def refresh(force=False,selection=None,guest_max=None,album_key=None,calm=False)
     run=begin_run(photos,c,month,bool(selection))
     batch=storage.Batch()
     try:
-        while not finished(run,photos):
+        while not finished(run):
             next_slide(run,photos,batch,lambda number:(OUT/f'frame-{number:03}.jpg',DATA/f'frame-{number:03}.jpg'))
             status['bad']=bad+len(run['broken'])
         slides,used=run['slides'],run['used']
         if not slides:
             status['message']='Geen leesbare foto’s in deze selectie. Bestaande collages blijven staan.'
             return
-        ages=state.get('ages',{}).copy()
-        if c['seasonal']:
-            now=time.time()
-            for ident in used:ages[ident]=now
-        hist,last=(state['history'],state['last']) if selection else (run['hist'],run['last'])
+        ages,last=(shown_before(),state['last']) if selection else (shown_after(run),run['last'])
         step('save')
         moves=batch.items.copy()
         if guest_cloud and (not guest_key.exists() or guest_key.read_text()!=album_key):
             batch.add(guest_key,album_key.encode())
         was_guest=state.get('guestCloud')
         publish(slides,batch,moves,dict(guestCloud=guest_cloud,guestAll=whole_album,guest=selection,guestMax=guest_max,
-                ages=ages,inSeason=len(matching & used),history=hist,last=last,note=run['note'],signature=signature,used=len(used)))
+                ages=ages,inSeason=len(matching & used),mixed=run['mixed'],last=last,note=run['note'],signature=signature,used=len(used)))
     finally:batch.close()
     if not guest_cloud:guest_key.unlink(missing_ok=True)
     if storage.options['clearGuest']:
@@ -573,6 +622,9 @@ def validate(d):
     require(isinstance(d['counts'],list) and 1<=len(d['counts'])<=6 and all(type(i)==int and 1<=i<=6 for i in d['counts']))
     require(d['layout'] in LAYOUTS)
     require(isinstance(d['clouds'],list) and all(isinstance(i,str) and i in library for i in d['clouds']) and len(set(d['clouds']))==len(d['clouds']))
+    # Elk gekozen album heeft een deel, samen 100 procent. / Every chosen album has a share, 100 percent in total.
+    require(isinstance(d['mix'],dict) and set(d['mix'])==set(d['clouds']) and all(type(v)==int and v>0 for v in d['mix'].values()))
+    require(sum(d['mix'].values())==(100 if d['clouds'] else 0))
     for k in ('fit','season','seasonal','gradual'):require(type(d[k])==bool)
     for k,m,M in [('gap',0,120),('amount',1,60),('hours',1,168)]:require(type(d[k])==int and m<=d[k]<=M)
 
@@ -699,6 +751,7 @@ class App(BaseHTTPRequestHandler):
                 validate(d)
                 require(d['source']=='nas' or d['clouds'])
                 d['clouds']=[i for i in library if i in d['clouds']]
+                d['mix']={i:d['mix'][i] for i in d['clouds']}
             except Refused as e:return self.respond(str(e).encode(),code=400)
             except Exception:return self.respond(code=400)
             save(DATA/'settings.json',d);cfg=d;pending.update(action='make');status.update(result='');trigger.set()
