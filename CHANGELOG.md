@@ -2,6 +2,15 @@
 
 ## 1.2 · develop
 
+### Klaar om te delen / Ready to share
+
+- De code heeft een MIT-licentie. De installatiehandleiding raadt aan om zelf te bouwen, want dat werkt voor iedereen. / The code has an MIT License. The installation guide recommends building it yourself, because that works for everyone.
+- Komt een albumfoto niet binnen, dan slaat de app die over en maakt hij de reeks af. Pas na vijf mislukte downloads na elkaar stopt hij. / When an album photo does not arrive, the app skips it and finishes the set. It only stops after five failed downloads in a row.
+- Zijn alle beelden van de tv gewist, dan zet de app de reeks er opnieuw op. / When every image was removed from the TV, the app sends the set again.
+- Op Frames vanaf 2022 kan de app zijn eigen oude collages nu herkennen en verwijderen. Collages die daar al stonden, verwijder je zelf op de tv. Alleen met een nagebootste tv getest. / On Frames from 2022 the app can now recognise and remove its own old collages. Remove collages that were already there on the TV yourself. Only tested with a simulated TV.
+- Kleuren van iPhone-foto's worden omgezet, zodat ze niet flets worden. / Colours of iPhone photos are converted, so they do not turn pale.
+- Albumfoto's lopen niet meer vast na een teruggezette back-up. / Album photos no longer get stuck after restoring a backup.
+
 ### Duidelijke uitleg en installatie / Clear introduction and installation
 
 - De GitHub-pagina legt uit waar de app voor is en wat hij kan, met voorbeelden van collages en schermen. De [installatiehandleiding](INSTALL.md) gaat stap voor stap van een lege map naar de eerste collage op je tv. Alles over dagelijks gebruik staat apart in [Gebruiken](docs/gebruik.md). Nederlands en Engels hebben elk eigen pagina's. / The GitHub page explains what the app is for and what it can do, with sample collages and screens. The [installation guide](INSTALL.en.md) goes step by step from an empty folder to the first collage on your TV. Everyday use has its own page, [Using the app](docs/usage.md). Dutch and English each have their own pages.

@@ -63,7 +63,7 @@ def fake_frame(peer,transfer):
         peer.sendall(b'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: '+accept+b'\r\n\r\n')
         transmit(peer,dict(event='ms.channel.connect',data=dict(token='local-demo')))
         transmit(peer,dict(event='ms.channel.ready'))
-        for command in ('get_artmode_status','api_version','send_image','get_content_list','get_thumbnail','delete_image_list'):
+        for command in ('get_artmode_status','api_version','send_image','get_content_list','get_thumbnail_list','get_thumbnail_list','delete_image_list'):
             request=json.loads(json.loads(incoming(peer))['params']['data'])
             assert request['request']==command
             def ack(**fields):
@@ -77,14 +77,20 @@ def fake_frame(peer,transfer):
                 assert net.exact(transfer,h['fileLength'])==b'jpeg-data' and h['secKey']=='fixture'
                 ack(event='image_added',content_id='MY_1')
             elif command=='get_content_list':ack(content_list=json.dumps([dict(content_id='MY_1')]))
-            elif command=='get_thumbnail':
-                ack(conn_info={'ip':'192.168.1.51','port':51001})
+            elif command=='get_thumbnail_list':
+                assert request['content_id_list']==[dict(content_id='MY_1')] and 'content_id' not in request
+                thumbs.append(1)
+                if len(thumbs)==1:ack(conn_info=json.dumps({'ip':'192.168.1.50','port':51001}))
+                else:ack(conn_info={'ip':'192.168.1.51','port':51001})
             else:ack(content_id_list=request['content_id_list'])
         passed.append(True)
 
-passed=[]
+passed=[];thumbs=[]
 client,peer=socket.socketpair()
 data,transfer=socket.socketpair()
+small,feed=socket.socketpair()
+head=json.dumps(dict(fileLength='5',num=0,total=1)).encode()
+feed.sendall(len(head).to_bytes(4,'big')+head+b'thumb')
 client.settimeout(4)
 class DemoSocket:
     def getpeercert(self,**kw):return b'demo'
@@ -92,11 +98,12 @@ class DemoSocket:
 
 thread=threading.Thread(target=fake_frame,args=(peer,transfer),daemon=True)
 thread.start()
-with patch.object(art,'tcp',side_effect=[client,data]),patch.object(art,'tls',return_value=DemoSocket()):
+with patch.object(art,'tcp',side_effect=[client,data,small]),patch.object(art,'tls',return_value=DemoSocket()):
     session=art.ArtSession(dict(host='192.168.1.50'))
     session.open()
     assert session.token=='local-demo' and session.get_artmode()=='on'
     assert session.upload(b'jpeg-data')=='MY_1' and session.available()==[dict(content_id='MY_1')]
+    assert session.get_thumbnail('MY_1')==b'thumb'
     try:session.get_thumbnail('MY_1');raise AssertionError('redirect')
     except ValueError:pass
     assert session.delete('MY_1')
@@ -104,6 +111,13 @@ with patch.object(art,'tcp',side_effect=[client,data]),patch.object(art,'tls',re
 thread.join(2)
 assert passed
 print('Frame protocol and local transfer checks OK',flush=True)
+
+# Een Frame uit 2021 kent alleen de enkele opdracht. / A 2021 Frame only knows the single request.
+older=art.ArtSession(dict(host='192.168.1.50'))
+older.version='2.03'
+with patch.object(older,'emit') as emit,patch.object(older,'reply',return_value={'_tail':b'thumb'}):
+    assert older.get_thumbnail('MY_1')==b'thumb'
+    emit.assert_called_once_with('get_thumbnail',dict(content_id='MY_1'),transfer=True)
 
 # Een tv die alleen pings stuurt, houdt het wachten niet vast. / A TV that only pings cannot stall a reply.
 client,peer=socket.socketpair()

@@ -113,6 +113,12 @@ The server is written in Python with Pillow and pillow-heif as the only extra pa
 | `package_nas.py` | Builds a ZIP with only the installation files |
 | `test_*.py`, `*-test.cjs`, `check.py`, `demo.py`, `offline.*`, `Mac/` | Tests, sample images and demo |
 
+## License
+
+The code is covered by the [MIT License](LICENSE): you may use, change and share it as long as you keep the license text. The sample photos are not included, they are under [CC BY 2.0](docs/images/CREDITS.md).
+
+Building downloads separate components with their own licenses: Python (PSF), Pillow (MIT-CMU) and pillow-heif. The pillow-heif package contains libheif and libde265 (LGPLv3) and x265 (GPLv2). If you distribute a built image yourself, follow those licenses too.
+
 ## About the images and trademarks
 
 The screenshots show the real app with sample photos. The paired TV, album names and photo counts per album are simulated, and the frame around the top collage is drawn. [Photo credits](docs/images/CREDITS.md).

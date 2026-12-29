@@ -245,7 +245,14 @@ class Television:
         registry=load(path,{})
         self.report('compare')
         live=inventory(art)
-        if not live and registry:raise ValueError('unconfirmed inventory')
+        # Een tv die net opstart kan ten onrechte niets melden. Vraag het daarom nog twee keer.
+        # A TV that is still starting up may wrongly report nothing, so ask twice more.
+        for _ in range(2):
+            if live or not registry:break
+            art.close()
+            time.sleep(3)
+            art.open()
+            live=inventory(art)
         desired=[]
         for slide in slides:
             name=slide['file']

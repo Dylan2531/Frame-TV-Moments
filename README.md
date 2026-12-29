@@ -115,6 +115,12 @@ De server is geschreven in Python met alleen Pillow en pillow-heif als extra pak
 | `package_nas.py` | Maakt een ZIP met alleen de installatiebestanden |
 | `test_*.py`, `*-test.cjs`, `check.py`, `demo.py`, `offline.*`, `Mac/` | Tests, testbeelden en demo |
 
+## Licentie
+
+De code valt onder de [MIT-licentie](LICENSE): je mag hem gebruiken, aanpassen en delen als je de licentietekst erbij laat. De voorbeeldfoto's vallen daar niet onder, die hebben [CC BY 2.0](docs/images/CREDITS.md).
+
+Bij het bouwen worden losse onderdelen gedownload met een eigen licentie: Python (PSF), Pillow (MIT-CMU) en pillow-heif. Het pakket van pillow-heif bevat libheif en libde265 (LGPLv3) en x265 (GPLv2). Verspreid je zelf een gebouwde image, houd je dan ook aan die licenties.
+
 ## Over de beelden en merken
 
 De schermafbeeldingen tonen de echte app met voorbeeldfoto's. De gekoppelde tv, de albumnamen en de aantallen per album zijn nagebootst en de lijst om de bovenste collage is getekend. [Makers van de foto's](docs/images/CREDITS.md).

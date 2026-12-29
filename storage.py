@@ -189,6 +189,11 @@ def materialize(photo,keep,download):
         root.mkdir(exist_ok=True)
         path=root/name
         index=load(INDEX,{})
+        if path.is_file() and not path.is_symlink():
+            # Een bestand dat niet meer in de index staat, zoals na een teruggezette back-up. Bewaar het, maar gebruik het niet.
+            # A file the index no longer knows, for example after restoring a backup. Keep it, but do not use it.
+            if path.read_bytes()==raw:path.unlink()
+            else:path.rename(root/f'{name}.{time.time_ns()}.old')
         with path.open('xb') as f:
             try:
                 f.write(raw)

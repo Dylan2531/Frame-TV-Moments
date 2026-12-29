@@ -339,6 +339,12 @@ with patch.object(ft,'device',return_value=('testtv','on')) as info,patch.object
     art.get_thumbnail.side_effect=lambda cid:cid.encode()
     tv.run('sync',s.state['slides'][:1],{})
     assert art.delete.called and 'MY_PERSONAL' in live
+    # Alles van de tv gewist: vraag het na en stuur de reeks opnieuw. / Everything wiped from the TV: ask again and resend the set.
+    live.clear()
+    art.open.reset_mock()
+    tv.run('sync',s.state['slides'][:1],{})
+    assert art.open.call_count==3 and live and tv.notice=='sent'
+    live.add('MY_PERSONAL')
     # Eén mislukt beeld houdt de rest niet tegen. / One failed image does not hold up the rest.
     def fresh_set(names):
         slides=[]
@@ -599,6 +605,44 @@ with patch.object(icloud,'listing',return_value=[fixture(i,'cloud') for i in ran
     s.refresh(True)
     assert 2<=get.call_count==s.state['used']<=5
 # Een iPhone-JPEG met extra beeld werkt; een kapotte foto houdt de rest niet tegen.
+# Eén mislukte download stopt de reeks niet, een weggevallen verbinding wel. / One failed download does not stop the set, a lost connection does.
+s.cfg.update(amount=2,counts=[2])
+def patchy(url,body=None):
+    if url=='801':raise ConnectionError()
+    return demo(fixture(int(url)))
+trip=[dict(fixture(j,'cloud'),url=str(j)) for j in range(800,806)]
+with patch.object(icloud,'listing',return_value=trip),patch.object(icloud,'fetch',side_effect=patchy):s.refresh(True)
+assert len(s.state['slides'])==2 and trip[1]['id'] not in s.state['ages']
+stamp=s.state['stamp']
+gone=[dict(fixture(j,'cloud'),url='801') for j in range(810,820)]
+with patch.object(icloud,'listing',return_value=gone),patch.object(icloud,'fetch',side_effect=patchy) as get:
+    try:s.refresh(True);raise AssertionError('no stop')
+    except icloud.Unavailable:pass
+    assert get.call_count==s.LOST and s.state['stamp']==stamp
+# Een download die de index niet meer kent, blijft bewaard en blokkeert niets. / A download the index forgot is kept and blocks nothing.
+for content,kept in ((b'other',1),(demo(fixture(830)),0)):
+    lost=fixture(830,'cloud');place=disk.ROOTS['cloud']/(lost['id']+'.cache')
+    index=disk.load(disk.INDEX,{});index.get('cloud',{}).pop(place.name,None);disk.save(disk.INDEX,index)
+    place.write_bytes(content)
+    assert disk.materialize(lost,set(),demo)==place and disk.cached(lost)==place
+    aside=list(place.parent.glob(place.name+'.*.old'))
+    assert len(aside)==kept and all(p.read_bytes()==b'other' for p in aside)
+    for p in aside:p.unlink()
+# Een kleurprofiel wordt omgezet naar sRGB, een kapot profiel houdt niets tegen. / A colour profile is converted to sRGB, a broken one stops nothing.
+from PIL import ImageCms
+def upright(profile,mode='RGB'):
+    im=Image.new(mode,(8,8));im.paste(im.getpixel((0,0)) if mode=='P' else (200,60,60) if mode=='RGB' else 90,(0,0,8,8))
+    im.info['icc_profile']=profile
+    return g.designs.upright(im)
+srgb=ImageCms.ImageCmsProfile(ImageCms.createProfile('sRGB')).tobytes()
+assert max(abs(a-b) for a,b in zip(upright(srgb).getpixel((0,0)),(200,60,60)))<=2
+# Wissel de rode en groene kleur van het profiel om. / Swap the red and green primaries of the profile.
+swapped=srgb.replace(b'rXYZ',b'tmpX').replace(b'gXYZ',b'rXYZ').replace(b'tmpX',b'gXYZ')
+red,green,_=upright(swapped).getpixel((0,0))
+assert green>red
+for profile,mode in ((b'broken','RGB'),(srgb,'P'),(srgb,'L')):
+    out=upright(profile,mode)
+    assert out.mode=='RGB' and 'icc_profile' not in out.info
 # An iPhone JPEG with an extra image works; a broken photo never stops the others.
 def mpo():
     stream=BytesIO();im=Image.new('RGB',(90,130),'red')

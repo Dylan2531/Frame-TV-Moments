@@ -1,7 +1,8 @@
 """Lay-outs voor de collages / Collage designs. Every design accepts one to six photos."""
+import io
 import math
 import random
-from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps, ImageStat
+from PIL import Image, ImageChops, ImageCms, ImageDraw, ImageFilter, ImageOps, ImageStat
 
 PAPER=(253,251,246)
 TAPES=[(232,176,120),(150,184,170),(222,150,140),(236,206,130),(158,178,206)]
@@ -117,11 +118,25 @@ def tape(width,height,rng):
             draw.polygon([(x,y0),(tip,(y0+y1)/2),(x,y1)],fill=(0,0,0,0))
     return strip
 
+SRGB=ImageCms.createProfile('sRGB')
+
+def upright(raw):
+    """The photo turned the right way, in sRGB. iPhones store wider colours, which look pale without conversion."""
+    image=ImageOps.exif_transpose(raw)
+    profile=raw.info.get('icc_profile')
+    if profile:
+        try:image=ImageCms.profileToProfile(image,ImageCms.ImageCmsProfile(io.BytesIO(profile)),SRGB,outputMode='RGB')
+        # Een kapot profiel houdt de foto niet tegen. / A broken profile does not stop the photo.
+        except (ImageCms.PyCMSError,OSError,ValueError):pass
+    image=image.convert('RGB')
+    image.info.pop('icc_profile',None)
+    return image
+
 def load(photo,w,h):
     """Fill a box. shape is the real ratio when the photo borrows a place of another ratio. The crop favours the upper part, where faces usually are."""
     with Image.open(photo['path']) as raw:
         raw.draft('RGB',(w,h))
-        image=ImageOps.exif_transpose(raw).convert('RGB')
+        image=upright(raw)
     if abs(math.log(w/h/photo.get('shape',photo['ratio'])))<.62:
         return ImageOps.fit(image,(w,h),method=Image.Resampling.LANCZOS,centering=(.5,.4))
     # Te veel uitsnede: vul de randen met een vage kopie. / Too much cropping: show it all over a blurred copy.

@@ -26,14 +26,14 @@ Kies hoe je de app wilt installeren:
 | --- | --- | --- |
 | Compose-bestand | `compose.image.yaml` | `compose.yaml` |
 | Wat doet de NAS? | Downloadt de app van GitHub | Bouwt de app uit de bestanden, dat duurt de eerste keer langer |
-| Aanmelden bij GitHub | Ja, zolang de image privé is | Nee |
+| Voor wie? | Alleen wie toegang heeft tot de privé-image | Iedereen |
 | Bijwerken | Project opnieuw implementeren | Bestanden vervangen en opnieuw bouwen |
 
-Wil je zo min mogelijk instellen, kies dan B. Wil je later gemakkelijk bijwerken, kies dan A.
+**Kies B.** Dat werkt voor iedereen, zonder GitHub-account. Route A is alleen voor wie toegang heeft gekregen tot de image.
 
 ## 2. Bestanden op de NAS zetten
 
-1. Download de [ZIP van dit project](https://github.com/Dylan2531/frame-tv-moments/archive/refs/heads/main.zip) en pak die uit. Zolang het project privé is, moet je bij GitHub zijn ingelogd.
+1. Download de [ZIP van dit project](https://github.com/Dylan2531/frame-tv-moments/archive/refs/heads/main.zip) en pak die uit.
 2. Zet de inhoud op je NAS in een eigen map, bijvoorbeeld `docker/frame-tv-moments`. Het volledige pad is dan vaak `/volume1/docker/frame-tv-moments`.
 3. Maak in die map drie lege mappen als ze er nog niet zijn:
 

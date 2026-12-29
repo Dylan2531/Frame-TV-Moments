@@ -113,8 +113,12 @@ def listing(key,kind):
 class Unreadable(Exception):
     """One photo cannot be used. The rest of the album still can."""
 
+class Unavailable(Unreadable):
+    """The photo did not arrive this time. It may work in a next set."""
+
 def download(photo):
-    raw=fetch(photo['url'])
+    try:raw=fetch(photo['url'])
+    except (OSError,ValueError) as e:raise Unavailable(type(e).__name__) from e
     try:
         with Image.open(io.BytesIO(raw)) as im:
             # MPO: een JPEG met extra beeld, zoals iPhones die maken. / A JPEG with an extra image, as iPhones write them.

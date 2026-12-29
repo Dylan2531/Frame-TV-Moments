@@ -311,7 +311,7 @@ def paint(plan,color,cfg,width=3840,layout=None,seed=None):
         left,top=round(gap/2+x*(width-gap)+gap/2),round(y*(height-gap)+gap)
         w,h=round(r*(width-gap))-left,round(b*(height-gap))-top
         with Image.open(p['path']) as raw:
-            img=ImageOps.exif_transpose(raw).convert('RGB')
+            img=designs.upright(raw)
         keep=cfg['fit'] or abs(math.log((w/h)/p.get('shape',p['ratio'])))>.48
         fit=ImageOps.contain if keep else ImageOps.fit
         tile=fit(img,(w,h),method=Image.Resampling.LANCZOS)

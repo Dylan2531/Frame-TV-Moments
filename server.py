@@ -219,7 +219,7 @@ def reduce(photo):
         with Image.open(io.BytesIO(original(photo))) as im:
             im.draft('RGB',(SAMPLE_WIDTH,SAMPLE_WIDTH))
             im.thumbnail((SAMPLE_WIDTH,SAMPLE_WIDTH))
-            pic=ImageOps.exif_transpose(im).convert('RGB')
+            pic=designs.upright(im)
         small=dict(id=photo['id'],date=photo['date'],ratio=pic.width/pic.height,raw=render_bytes(pic,90))
     reduced[photo['id']]=small
     while len(reduced)>18:del reduced[next(iter(reduced))]
@@ -275,6 +275,9 @@ def alike(a,b):
     x,y=bytes.fromhex(a['look']),bytes.fromhex(b['look'])
     return sum(abs(i-j) for i,j in zip(x,y))<4*len(x)
 
+# Zoveel mislukte downloads na elkaar stoppen de reeks. / This many failed downloads in a row stop the set.
+LOST=5
+
 def prepare(group,run,number):
     """Download and measure photos. With several albums, also drop photos that another album already brought in."""
     keep=set()
@@ -285,10 +288,15 @@ def prepare(group,run,number):
     for photo in group.copy():
         try:path=storage.materialize(photo,keep,download)
         except icloud.Unreadable as e:
+            # Komt er niets meer binnen, dan ligt het aan de verbinding en niet aan één foto.
+            # When nothing arrives any more, the connection is at fault and not a single photo.
+            run['lost']=run.get('lost',0)+1 if isinstance(e,icloud.Unavailable) else 0
+            if run['lost']>=LOST:raise
             print(f'Foto overgeslagen / Photo skipped: {e}',flush=True)
             run['broken'].add(photo['id'])
             group.remove(photo)
             continue
+        run['lost']=0
         with Image.open(path) as im:
             w,h=im.size
             if im.getexif().get(274) in (5,6,7,8):w,h=h,w
@@ -891,7 +899,7 @@ class App(BaseHTTPRequestHandler):
                 with Image.open(io.BytesIO(original(photo))) as im:
                     im.thumbnail((260,260))
                     buf=io.BytesIO()
-                    ImageOps.exif_transpose(im).convert('RGB').save(buf,'JPEG')
+                    designs.upright(im).save(buf,'JPEG')
                     return self.respond(buf.getvalue(),'image/jpeg')
             except Exception:return self.respond(code=404)
         if path=='/sample':

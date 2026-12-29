@@ -179,8 +179,21 @@ class ArtSession:
         stream=tcp(self.host,int(info['port']),self.timeout)
         return tls(stream) if str(info.get('secured')).lower() in ('true','1') else stream
 
+    def know_version(self):
+        if self.version is None:
+            for verb in ('api_version','get_api_version'):
+                try:
+                    self.version=self.ask(verb)['version']
+                    break
+                except (ValueError,KeyError,TimeoutError):pass
+        return self.version
+
     def get_thumbnail(self,cid):
-        answer=self.reply(self.emit('get_thumbnail',dict(content_id=cid),transfer=True))
+        # Frames vanaf 2022 (versie 4) geven op get_thumbnail geen antwoord. / Frames from 2022 (version 4) never answer get_thumbnail.
+        major=str(self.know_version()).split('.')[0]
+        if major.isdigit() and int(major)>=4:verb,fields='get_thumbnail_list',dict(content_id_list=[dict(content_id=cid)])
+        else:verb,fields='get_thumbnail',dict(content_id=cid)
+        answer=self.reply(self.emit(verb,fields,transfer=True))
         if answer.get('_tail'):return answer['_tail']
         with closing(self.transfer_socket(unpack(answer['conn_info']))) as f:
             deadline=time.monotonic()+self.timeout
@@ -191,13 +204,7 @@ class ArtSession:
             return exact(f,size,deadline)
 
     def upload(self,raw):
-        if self.version is None:
-            for verb in ('api_version','get_api_version'):
-                try:
-                    self.version=self.ask(verb)['version']
-                    break
-                except (ValueError,KeyError,TimeoutError):pass
-        if self.version=='0.97':
+        if self.know_version()=='0.97':
             tag=self.emit('send_image',dict(file_type='JPEG',matte_id='none'),image=raw)
         else:
             fields=dict(file_type='jpg',file_size=len(raw),matte_id='none',portrait_matte_id='none',

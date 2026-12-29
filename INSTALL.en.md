@@ -26,14 +26,14 @@ Choose how to install the app:
 | --- | --- | --- |
 | Compose file | `compose.image.yaml` | `compose.yaml` |
 | What does the NAS do? | Downloads the app from GitHub | Builds the app from the files, which takes longer the first time |
-| GitHub sign-in | Yes, while the image is private | No |
+| Who is it for? | Only people with access to the private image | Everyone |
 | Updating | Redeploy the project | Replace the files and rebuild |
 
-Choose B for the least setup. Choose A for easier updates later.
+**Choose B.** It works for everyone, without a GitHub account. Option A is only for people who were given access to the image.
 
 ## 2. Put the files on the NAS
 
-1. Download the [ZIP of this project](https://github.com/Dylan2531/frame-tv-moments/archive/refs/heads/main.zip) and extract it. While the project is private, you need to be signed in to GitHub.
+1. Download the [ZIP of this project](https://github.com/Dylan2531/frame-tv-moments/archive/refs/heads/main.zip) and extract it.
 2. Put the contents in their own folder on your NAS, such as `docker/frame-tv-moments`. The full path is then often `/volume1/docker/frame-tv-moments`.
 3. Create three empty folders in it if they do not exist yet:
 
