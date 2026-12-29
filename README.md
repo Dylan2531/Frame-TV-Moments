@@ -87,11 +87,11 @@ Voeg tot 30 gedeelde albums toe, van iPhone en Android door elkaar. Met een schu
 
 ## Wat is al getest?
 
-| Onderdeel | Stand op 27 december 2026 |
+| Onderdeel | Stand op 29 december 2026 |
 | --- | --- |
 | App, collages en bediening | Automatisch getest bij elke wijziging, op computer- en telefoonformaat |
 | Draaien op een UGREEN-NAS | De app start en is bereikbaar. De kant-en-klare image is daar nog niet bevestigd |
-| Samsung The Frame | Een eerste overdracht naar een echte tv liep vast. De oplossing is alleen met een nagebootste tv getest, net als wisseltijden en willekeurige volgorde |
+| Samsung The Frame | Collages tonen werkt op een echte The Frame uit 2024. Oude collages opruimen, wisseltijden en willekeurige volgorde zijn alleen met een nagebootste tv getest |
 | iCloud-album | Foto's laden met een echt album. Meerdere albums mengen is met nagemaakte albums getest |
 | Google Foto's | Getest met één echt openbaar album van vijf foto's, nog niet vanaf een NAS |
 | Beginscherm en HTTPS via Tailscale | Nog niet op echte telefoons getest |

@@ -85,11 +85,11 @@ Add up to 30 shared albums, from iPhone and Android alike. A slider for each alb
 
 ## What has been tested?
 
-| Part | Status on 27 December 2026 |
+| Part | Status on 29 December 2026 |
 | --- | --- |
 | App, collages and controls | Tested automatically on every change, at computer and phone sizes |
 | Running on a UGREEN NAS | The app starts and can be reached. The prebuilt image is not yet confirmed there |
-| Samsung The Frame | A first transfer to a real TV stalled. The fix has only been tested with a simulated TV, as have intervals and random order |
+| Samsung The Frame | Showing collages works on a real 2024 The Frame. Removing old collages, slide intervals and random order were only tested with a simulated TV |
 | iCloud album | Photos load from a real album. Mixing several albums was tested with simulated albums |
 | Google Photos | Tested with one real public album of five photos, not yet from a NAS |
 | Home screen and HTTPS through Tailscale | Not yet tested on real phones |
